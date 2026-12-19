@@ -24,7 +24,7 @@ export interface LocalIntegrationConfig {
 const SECRETS_KEY = 'fitplan_local_integrations_v1';
 const AI_QUEUE_KEY = 'fitplan_ai_offline_queue_v1';
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest';
 
 export const DEFAULT_LOCAL_CONFIG: LocalIntegrationConfig = {
   githubToken: '',
@@ -40,10 +40,17 @@ export function loadLocalConfig(): LocalIntegrationConfig {
     const raw = localStorage.getItem(SECRETS_KEY);
     if (!raw) return { ...DEFAULT_LOCAL_CONFIG };
     const parsed = JSON.parse(raw) as Partial<LocalIntegrationConfig>;
+    const rawModel = parsed.geminiModel?.trim() || DEFAULT_GEMINI_MODEL;
+    const upgradedModel =
+      rawModel === 'gemini-2.5-flash' || rawModel === 'gemini-2.0-flash'
+        ? DEFAULT_GEMINI_MODEL
+        : rawModel === 'gemini-2.5-pro'
+          ? 'gemini-pro-latest'
+          : rawModel;
     return {
       ...DEFAULT_LOCAL_CONFIG,
       ...parsed,
-      geminiModel: parsed.geminiModel?.trim() || DEFAULT_GEMINI_MODEL
+      geminiModel: upgradedModel
     };
   } catch {
     return { ...DEFAULT_LOCAL_CONFIG };

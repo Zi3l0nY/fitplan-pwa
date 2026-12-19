@@ -685,9 +685,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onChange={(e) => setGeminiModel(e.target.value)}
                 className="fit-select w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2.5 py-2 text-xs font-semibold"
               >
-                <option value="gemini-2.5-flash">gemini-2.5-flash (zalecany, szybki)</option>
-                <option value="gemini-2.0-flash">gemini-2.0-flash</option>
-                <option value="gemini-2.5-pro">gemini-2.5-pro (dokładniejszy)</option>
+                <option value="gemini-flash-latest">
+                  gemini-flash-latest (zalecany, zawsze najnowszy Flash)
+                </option>
+                <option value="gemini-flash-lite-latest">
+                  gemini-flash-lite-latest (ekspresowy, najwyższe limity)
+                </option>
+                <option value="gemini-pro-latest">
+                  gemini-pro-latest (najdokładniejszy)
+                </option>
               </select>
             </div>
           </div>

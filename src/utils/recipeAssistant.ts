@@ -493,25 +493,32 @@ Wymagany schemat JSON:
     products: compactProducts
   };
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model.trim() || 'gemini-2.5-flash'
-  )}:generateContent`;
+  const callModel = async (modelId: string) => {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      modelId
+    )}:generateContent`;
+    return await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': cleanKey
+      },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+        contents: [{ role: 'user', parts: [{ text: JSON.stringify(userPayload) }] }],
+        generationConfig: {
+          temperature: 0.35,
+          responseMimeType: 'application/json'
+        }
+      })
+    });
+  };
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': cleanKey
-    },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: 'user', parts: [{ text: JSON.stringify(userPayload) }] }],
-      generationConfig: {
-        temperature: 0.35,
-        responseMimeType: 'application/json'
-      }
-    })
-  });
+  const primaryModel = model.trim() || 'gemini-flash-latest';
+  let res = await callModel(primaryModel);
+  if (res.status === 404 && primaryModel !== 'gemini-flash-latest') {
+    res = await callModel('gemini-flash-latest');
+  }
 
   if (!res.ok) {
     if (res.status === 400 || res.status === 403) {
