@@ -1,14 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ChevronDown,
   Cloud,
   Download,
   FilePlus2,
+  Gift,
   RefreshCw,
   Scale,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
   Upload,
+  Utensils,
   X
 } from 'lucide-react';
 import { AppDatabase, BodyProfile, MealSlotConfig, UserSettings } from '../types';
@@ -92,6 +96,49 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   );
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+
+  const toggleSection = (key: string) => {
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const renderSection = (
+    key: string,
+    title: string,
+    icon: React.ReactNode,
+    children: React.ReactNode,
+    badge?: React.ReactNode
+  ) => {
+    const isOpen = Boolean(openSections[key]);
+    return (
+      <div className="bg-white rounded-2xl border border-[#EAE6DC] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => toggleSection(key)}
+          aria-expanded={isOpen}
+          className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#FAF8F3] transition"
+        >
+          <span className="text-xs font-extrabold text-[#16231B] flex items-center gap-2 min-w-0">
+            <span className="shrink-0 text-[#175941]">{icon}</span>
+            <span className="truncate">{title}</span>
+          </span>
+          <span className="flex items-center gap-2 shrink-0">
+            {badge}
+            <ChevronDown
+              className={`w-4 h-4 text-[#6B746E] transition-transform duration-200 ${
+                isOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </span>
+        </button>
+        {isOpen && (
+          <div className="px-3.5 pb-3.5 pt-2.5 border-t border-[#F0ECE2] space-y-2.5">
+            {children}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const parsedCurrentWeight = Number(currentWeightInput.replace(',', '.'));
   const hasValidCurrentWeight = parsedCurrentWeight > 25 && parsedCurrentWeight < 350;
@@ -228,7 +275,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
-        <div className="p-4 space-y-3.5 overflow-y-auto">
+        <div className="p-4 space-y-2.5 overflow-y-auto">
           {statusMessage && (
             <div className="bg-[#DCF4C6] text-[#1A5632] rounded-2xl p-3 text-xs font-bold">
               {statusMessage}
@@ -236,8 +283,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           {/* App Personalization */}
-          <div className="bg-white rounded-2xl p-3.5 border border-[#EAE6DC] space-y-2.5">
-            <div className="text-xs font-extrabold text-[#16231B]">Personalizacja</div>
+          {renderSection(
+            'personalization',
+            'Personalizacja',
+            <SlidersHorizontal className="w-4 h-4" />,
             <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-[11px] font-bold text-[#6B746E] mb-1">
@@ -265,206 +314,210 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
               </div>
             </div>
-          </div>
+          )}
 
           {/* Body Profile & Automatic Calorie Adaptation */}
-          <div className="bg-white rounded-2xl p-3.5 border border-[#EAE6DC] space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-[#16231B] flex items-center gap-1.5">
-                <Scale className="w-4 h-4 text-[#175941]" /> Profil ciała i cel odchudzania
-              </span>
-              {autoAdaptTargets && (
-                <span className="text-[10px] font-bold text-[#155E42] bg-[#DCF4C6] px-2 py-0.5 rounded-full">
-                  Auto z wagi
+          {renderSection(
+            'bodyProfile',
+            'Profil ciała i cel odchudzania',
+            <Scale className="w-4 h-4" />,
+            <div className="space-y-3">
+              <label className="flex items-start gap-2.5 bg-[#F6F4EE] rounded-xl p-2.5 border border-[#E2DDD1] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoAdaptTargets}
+                  onChange={(e) => setAutoAdaptTargets(e.target.checked)}
+                  className="mt-0.5 accent-[#124B38]"
+                />
+                <span className="text-[11.5px] leading-snug text-[#253029]">
+                  <strong className="font-bold">Automatycznie dopasowuj kcal i makro</strong> przy
+                  każdym nowym pomiarze aktualnej wagi (historia pomiarów zostaje zachowana).
                 </span>
-              )}
-            </div>
+              </label>
 
-            <label className="flex items-start gap-2.5 bg-[#F6F4EE] rounded-xl p-2.5 border border-[#E2DDD1] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={autoAdaptTargets}
-                onChange={(e) => setAutoAdaptTargets(e.target.checked)}
-                className="mt-0.5 accent-[#124B38]"
-              />
-              <span className="text-[11.5px] leading-snug text-[#253029]">
-                <strong className="font-bold">Automatycznie dopasowuj kcal i makro</strong> przy
-                każdym nowym pomiarze aktualnej wagi (historia pomiarów zostaje zachowana).
-              </span>
-            </label>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">Płeć</label>
+                  <select
+                    value={sex}
+                    onChange={(e) => setSex(e.target.value as 'male' | 'female')}
+                    className="fit-select w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2.5 py-2 text-xs font-semibold"
+                  >
+                    <option value="male">Mężczyzna</option>
+                    <option value="female">Kobieta</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
+                    Wiek (lata)
+                  </label>
+                  <input
+                    type="number"
+                    min="14"
+                    max="100"
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                    placeholder="np. 30"
+                    className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2.5 py-2 text-xs font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
+                    Wzrost (cm)
+                  </label>
+                  <input
+                    type="number"
+                    min="120"
+                    max="240"
+                    value={heightCm}
+                    onChange={(e) => setHeightCm(e.target.value)}
+                    placeholder="np. 178"
+                    className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2.5 py-2 text-xs font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
+                    Aktualna waga (kg)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="25"
+                    max="350"
+                    value={currentWeightInput}
+                    onChange={(e) => setCurrentWeightInput(e.target.value)}
+                    placeholder="Wpisz swoją wagę"
+                    className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2.5 py-2 text-xs font-extrabold text-[#124B38]"
+                  />
+                </div>
+              </div>
 
-            <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">Płeć</label>
+                <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
+                  Aktywność w ciągu tygodnia
+                </label>
                 <select
-                  value={sex}
-                  onChange={(e) => setSex(e.target.value as 'male' | 'female')}
+                  value={activity}
+                  onChange={(e) => setActivity(e.target.value)}
                   className="fit-select w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2.5 py-2 text-xs font-semibold"
                 >
-                  <option value="male">Mężczyzna</option>
-                  <option value="female">Kobieta</option>
+                  <option value="1.2">Praca siedząca, brak treningów</option>
+                  <option value="1.375">Lekka aktywność (1–2 treningi / spacery)</option>
+                  <option value="1.55">Średnia aktywność (3–4 treningi / tydz.)</option>
+                  <option value="1.725">Wysoka aktywność (5+ treningów / praca fiz.)</option>
                 </select>
               </div>
+
               <div>
                 <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
-                  Wiek (lata)
+                  Cel kaloryczny
                 </label>
-                <input
-                  type="number"
-                  min="14"
-                  max="100"
-                  value={age}
-                  onChange={(e) => setAge(e.target.value)}
-                  placeholder="np. 30"
-                  className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2.5 py-2 text-xs font-bold"
-                />
+                <select
+                  value={goalDelta}
+                  onChange={(e) => setGoalDelta(e.target.value)}
+                  className="fit-select w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2.5 py-2 text-xs font-semibold"
+                >
+                  <option value="-350">Spokojne odchudzanie (-350 kcal / dzień)</option>
+                  <option value="-500">Odchudzanie długofalowe (-500 kcal / dzień)</option>
+                  <option value="-650">Szybsze odchudzanie (-650 kcal / dzień)</option>
+                  <option value="0">Utrzymanie wagi (zero kaloryczne)</option>
+                  <option value="300">Budowa masy (+300 kcal / dzień)</option>
+                </select>
               </div>
-              <div>
-                <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
-                  Wzrost (cm)
-                </label>
-                <input
-                  type="number"
-                  min="120"
-                  max="240"
-                  value={heightCm}
-                  onChange={(e) => setHeightCm(e.target.value)}
-                  placeholder="np. 178"
-                  className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2.5 py-2 text-xs font-bold"
-                />
-              </div>
-              <div>
-                <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
-                  Aktualna waga (kg)
-                </label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="25"
-                  max="350"
-                  value={currentWeightInput}
-                  onChange={(e) => setCurrentWeightInput(e.target.value)}
-                  placeholder="Wpisz swoją wagę"
-                  className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2.5 py-2 text-xs font-extrabold text-[#124B38]"
-                />
-              </div>
-            </div>
 
-            <div>
-              <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
-                Aktywność w ciągu tygodnia
-              </label>
-              <select
-                value={activity}
-                onChange={(e) => setActivity(e.target.value)}
-                className="fit-select w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2.5 py-2 text-xs font-semibold"
-              >
-                <option value="1.2">Praca siedząca, brak treningów</option>
-                <option value="1.375">Lekka aktywność (1–2 treningi / spacery)</option>
-                <option value="1.55">Średnia aktywność (3–4 treningi / tydz.)</option>
-                <option value="1.725">Wysoka aktywność (5+ treningów / praca fiz.)</option>
-              </select>
-            </div>
+              {liveCalculated ? (
+                <div className="bg-[#124B38] text-white rounded-xl p-3 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] text-white/80">
+                    <span className="flex items-center gap-1 font-semibold">
+                      <Sparkles className="w-3.5 h-3.5 text-[#A8E870]" /> Wyliczone dla{' '}
+                      {formatPlNumber(parsedCurrentWeight, 1)} kg
+                    </span>
+                    <span>Zero: ~{liveCalculated.tdee} kcal</span>
+                  </div>
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-lg font-extrabold text-[#A8E870]">
+                      {liveCalculated.targetKcal} kcal
+                    </span>
+                    <span className="text-[11.5px] font-bold text-white/95">
+                      B {liveCalculated.targetProtein}g · T {liveCalculated.targetFat}g · W{' '}
+                      {liveCalculated.targetCarbs}g
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-[#FFF6E6] border border-[#F3D8A8] text-[#7D4B10] rounded-xl p-2.5 text-[11.5px] font-semibold">
+                  Wpisz powyżej swoją aktualną wagę, aby aplikacja wyliczyła dopasowane kalorie i
+                  makroskładniki.
+                </div>
+              )}
 
-            <div>
-              <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
-                Cel kaloryczny
-              </label>
-              <select
-                value={goalDelta}
-                onChange={(e) => setGoalDelta(e.target.value)}
-                className="fit-select w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2.5 py-2 text-xs font-semibold"
-              >
-                <option value="-350">Spokojne odchudzanie (-350 kcal / dzień)</option>
-                <option value="-500">Odchudzanie długofalowe (-500 kcal / dzień)</option>
-                <option value="-650">Szybsze odchudzanie (-650 kcal / dzień)</option>
-                <option value="0">Utrzymanie wagi (zero kaloryczne)</option>
-                <option value="300">Budowa masy (+300 kcal / dzień)</option>
-              </select>
-            </div>
+              {!autoAdaptTargets && (
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#6B746E] mb-1">
+                      Kalorie (kcal)
+                    </label>
+                    <input
+                      type="number"
+                      value={targetKcal}
+                      onChange={(e) => setTargetKcal(e.target.value)}
+                      className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-extrabold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#6B746E] mb-1">
+                      Białko (g)
+                    </label>
+                    <input
+                      type="number"
+                      value={targetProtein}
+                      onChange={(e) => setTargetProtein(e.target.value)}
+                      className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-extrabold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#6B746E] mb-1">
+                      Tłuszcze (g)
+                    </label>
+                    <input
+                      type="number"
+                      value={targetFat}
+                      onChange={(e) => setTargetFat(e.target.value)}
+                      className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-extrabold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#6B746E] mb-1">
+                      Węglowodany (g)
+                    </label>
+                    <input
+                      type="number"
+                      value={targetCarbs}
+                      onChange={(e) => setTargetCarbs(e.target.value)}
+                      className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-extrabold"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>,
+            autoAdaptTargets ? (
+              <span className="text-[10px] font-bold text-[#155E42] bg-[#DCF4C6] px-2 py-0.5 rounded-full">
+                Auto z wagi
+              </span>
+            ) : undefined
+          )}
 
-            {liveCalculated ? (
-              <div className="bg-[#124B38] text-white rounded-xl p-3 space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] text-white/80">
-                  <span className="flex items-center gap-1 font-semibold">
-                    <Sparkles className="w-3.5 h-3.5 text-[#A8E870]" /> Wyliczone dla{' '}
-                    {formatPlNumber(parsedCurrentWeight, 1)} kg
-                  </span>
-                  <span>Zero: ~{liveCalculated.tdee} kcal</span>
-                </div>
-                <div className="flex items-baseline justify-between">
-                  <span className="text-lg font-extrabold text-[#A8E870]">
-                    {liveCalculated.targetKcal} kcal
-                  </span>
-                  <span className="text-[11.5px] font-bold text-white/95">
-                    B {liveCalculated.targetProtein}g · T {liveCalculated.targetFat}g · W{' '}
-                    {liveCalculated.targetCarbs}g
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div className="bg-[#FFF6E6] border border-[#F3D8A8] text-[#7D4B10] rounded-xl p-2.5 text-[11.5px] font-semibold">
-                Wpisz powyżej swoją aktualną wagę, aby aplikacja wyliczyła dopasowane kalorie i
-                makroskładniki.
-              </div>
-            )}
-
-            {!autoAdaptTargets && (
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
-                <div>
-                  <label className="block text-[11px] font-bold text-[#6B746E] mb-1">
-                    Kalorie (kcal)
-                  </label>
-                  <input
-                    type="number"
-                    value={targetKcal}
-                    onChange={(e) => setTargetKcal(e.target.value)}
-                    className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-extrabold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[#6B746E] mb-1">
-                    Białko (g)
-                  </label>
-                  <input
-                    type="number"
-                    value={targetProtein}
-                    onChange={(e) => setTargetProtein(e.target.value)}
-                    className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-extrabold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[#6B746E] mb-1">
-                    Tłuszcze (g)
-                  </label>
-                  <input
-                    type="number"
-                    value={targetFat}
-                    onChange={(e) => setTargetFat(e.target.value)}
-                    className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-extrabold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[#6B746E] mb-1">
-                    Węglowodany (g)
-                  </label>
-                  <input
-                    type="number"
-                    value={targetCarbs}
-                    onChange={(e) => setTargetCarbs(e.target.value)}
-                    className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-extrabold"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Meal Slots & Times */}
-          <div className="bg-white rounded-2xl p-3.5 border border-[#EAE6DC] space-y-2">
-            <div className="text-xs font-extrabold text-[#16231B]">Posiłki i domyślne godziny</div>
-            {mealSlots.map((slot, idx) => (
-              <div key={slot.id} className="flex items-center justify-between gap-2 py-1">
-                <label className="flex items-center gap-2 text-xs font-bold text-[#253029]">
+          {/* Meal Slots */}
+          {renderSection(
+            'mealSlots',
+            'Posiłki w ciągu dnia',
+            <Utensils className="w-4 h-4" />,
+            <div className="space-y-1.5">
+              {mealSlots.map((slot, idx) => (
+                <label
+                  key={slot.id}
+                  className="flex items-center gap-2.5 py-1.5 px-2.5 rounded-xl bg-[#F6F4EE] text-xs font-bold text-[#253029] cursor-pointer"
+                >
                   <input
                     type="checkbox"
                     checked={slot.enabled}
@@ -477,233 +530,228 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   />
                   {slot.name}
                 </label>
-                <input
-                  type="time"
-                  value={slot.defaultTime.length === 4 ? `0${slot.defaultTime}` : slot.defaultTime}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/^0/, '');
-                    setMealSlots((prev) =>
-                      prev.map((s, i) => (i === idx ? { ...s, defaultTime: val } : s))
-                    );
-                  }}
-                  className="bg-[#F6F4EE] border border-[#DDD8CC] rounded-lg px-2.5 py-1 text-xs font-bold"
-                />
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>,
+            <span className="text-[10px] font-bold text-[#5C6660] bg-[#F2EFE8] px-2 py-0.5 rounded-full">
+              {mealSlots.filter((s) => s.enabled).length} aktywne
+            </span>
+          )}
 
           {/* Surprise Days of Week (default 2 days/week) */}
-          <div className="bg-white rounded-2xl p-3.5 border border-[#EAE6DC] space-y-2">
-            <div className="text-xs font-extrabold text-[#16231B]">
-              🎁 Dni „Niespodzianek” w tygodniu (mniejsza kolacja + baton/lody)
-            </div>
-            <p className="text-[11px] text-[#6B746E]">
-              Wybrane dni będą automatycznie zaznaczone w 3-dniowym kreatorze menu (np. 2 dni w
-              tygodniu).
-            </p>
-            <div className="grid grid-cols-7 gap-1 pt-0.5">
-              {(
-                [
-                  [1, 'Pn'],
-                  [2, 'Wt'],
-                  [3, 'Śr'],
-                  [4, 'Cz'],
-                  [5, 'Pt'],
-                  [6, 'Sb'],
-                  [0, 'Nd']
-                ] as const
-              ).map(([dayNum, label]) => {
-                const active = surpriseDays.includes(dayNum);
-                return (
-                  <button
-                    key={dayNum}
-                    type="button"
-                    onClick={() =>
-                      setSurpriseDays((prev) =>
-                        prev.includes(dayNum)
-                          ? prev.filter((x) => x !== dayNum)
-                          : [...prev, dayNum]
-                      )
-                    }
-                    className={`py-2 rounded-xl text-xs font-bold transition ${
-                      active
-                        ? 'bg-[#124B38] text-white'
-                        : 'bg-[#F2EFE8] text-[#354039]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {renderSection(
+            'surpriseDays',
+            'Dni „Niespodzianek” w tygodniu',
+            <Gift className="w-4 h-4" />,
+            <>
+              <p className="text-[11px] text-[#6B746E]">
+                Mniejsza kolacja + baton/lody. Wybrane dni będą automatycznie zaznaczone w 3-dniowym
+                kreatorze menu (np. 2 dni w tygodniu).
+              </p>
+              <div className="grid grid-cols-7 gap-1 pt-0.5">
+                {(
+                  [
+                    [1, 'Pn'],
+                    [2, 'Wt'],
+                    [3, 'Śr'],
+                    [4, 'Cz'],
+                    [5, 'Pt'],
+                    [6, 'Sb'],
+                    [0, 'Nd']
+                  ] as const
+                ).map(([dayNum, label]) => {
+                  const active = surpriseDays.includes(dayNum);
+                  return (
+                    <button
+                      key={dayNum}
+                      type="button"
+                      onClick={() =>
+                        setSurpriseDays((prev) =>
+                          prev.includes(dayNum)
+                            ? prev.filter((x) => x !== dayNum)
+                            : [...prev, dayNum]
+                        )
+                      }
+                      className={`py-2 rounded-xl text-xs font-bold transition ${
+                        active
+                          ? 'bg-[#124B38] text-white'
+                          : 'bg-[#F2EFE8] text-[#354039]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </>,
+            <span className="text-[10px] font-bold text-[#5C6660] bg-[#F2EFE8] px-2 py-0.5 rounded-full">
+              {surpriseDays.length} dni
+            </span>
+          )}
 
           {/* GitHub Gist Auto-Sync (Phone <-> PC) */}
-          <div className="bg-white rounded-2xl p-3.5 border border-[#EAE6DC] space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-[#16231B] flex items-center gap-1.5">
-                <Cloud className="w-4 h-4 text-[#175941]" /> Synchronizacja Telefon ↔ Komputer
-              </span>
-              <span className="text-[10px] font-bold text-[#155E42] bg-[#E3F3E8] px-2 py-0.5 rounded-full">
-                GitHub Gist · 0 zł
-              </span>
-            </div>
+          {renderSection(
+            'githubSync',
+            'Synchronizacja Telefon ↔ Komputer',
+            <Cloud className="w-4 h-4" />,
+            <>
+              <p className="text-[11px] text-[#5E6862] leading-relaxed">
+                Zapisuje zaszyfrowany dostęp wyłącznie lokalnie na urządzeniu, a bazę synchronizuje
+                przez Twój <strong>prywatny GitHub Gist</strong> po połączeniu z Wi-Fi. Na drugim
+                urządzeniu wystarczy wkleić ten sam token — apka sama znajdzie Twój Gist.
+              </p>
 
-            <p className="text-[11px] text-[#5E6862] leading-relaxed">
-              Zapisuje zaszyfrowany dostęp wyłącznie lokalnie na urządzeniu, a bazę synchronizuje
-              przez Twój <strong>prywatny GitHub Gist</strong> po połączeniu z Wi-Fi. Na drugim
-              urządzeniu wystarczy wkleić ten sam token — apka sama znajdzie Twój Gist.
-            </p>
-
-            <div>
-              <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
-                GitHub Personal Access Token (uprawnienie: <code className="font-mono">gist</code>)
-              </label>
-              <input
-                type="password"
-                value={githubToken}
-                onChange={(e) => setGithubToken(e.target.value)}
-                placeholder="ghp_... lub github_pat_..."
-                autoComplete="off"
-                className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-mono"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
-                ID prywatnego Gista (opcjonalne — wykrywa się automatycznie)
-              </label>
-              <input
-                type="text"
-                value={gistId}
-                onChange={(e) => setGistId(e.target.value)}
-                placeholder="Zostaw puste przy pierwszym połączeniu"
-                className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-mono"
-              />
-            </div>
-
-            <label className="flex items-center gap-2 text-xs font-bold text-[#253029] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={autoSyncEnabled}
-                onChange={(e) => setAutoSyncEnabled(e.target.checked)}
-                className="accent-[#124B38]"
-              />
-              Synchronizuj automatycznie po zmianach i powrocie Wi-Fi
-            </label>
-
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <button
-                type="button"
-                disabled={isSyncing || !githubToken.trim()}
-                onClick={async () => {
-                  const draft: LocalIntegrationConfig = {
-                    ...integrationConfig,
-                    githubToken: githubToken.trim(),
-                    gistId: gistId.trim(),
-                    autoSyncEnabled,
-                    geminiApiKey: geminiApiKey.trim(),
-                    geminiModel: geminiModel.trim() || DEFAULT_GEMINI_MODEL
-                  };
-                  onSaveIntegrationConfig(draft);
-                  await onTriggerSyncNow(draft);
-                }}
-                className="flex-1 py-2 px-3 rounded-xl bg-[#124B38] disabled:opacity-45 text-white text-xs font-bold flex items-center justify-center gap-1.5"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                {isSyncing ? 'Synchronizuję...' : 'Synchronizuj teraz'}
-              </button>
-            </div>
-
-            {(syncFeedback || integrationConfig.lastSyncedAt) && (
-              <div className="text-[11px] text-[#4E5A53] bg-[#F6F4EE] rounded-xl px-3 py-2 space-y-0.5">
-                {syncFeedback && <div className="font-bold text-[#155E42]">{syncFeedback}</div>}
-                {integrationConfig.lastSyncedAt && (
-                  <div>
-                    Ostatnia synchronizacja:{' '}
-                    {new Date(integrationConfig.lastSyncedAt).toLocaleString('pl-PL')}
-                  </div>
-                )}
+              <div>
+                <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
+                  GitHub Personal Access Token (uprawnienie: <code className="font-mono">gist</code>)
+                </label>
+                <input
+                  type="password"
+                  value={githubToken}
+                  onChange={(e) => setGithubToken(e.target.value)}
+                  placeholder="ghp_... lub github_pat_..."
+                  autoComplete="off"
+                  className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-mono"
+                />
               </div>
-            )}
 
-            <details className="text-[11px] text-[#5C6660]">
-              <summary className="cursor-pointer font-bold text-[#14533C]">
-                Jak zdobyć darmowy token GitHub? (30 sekund)
-              </summary>
-              <ol className="list-decimal list-inside mt-1.5 space-y-1 leading-relaxed">
-                <li>
-                  Wejdź na <strong>github.com → Settings → Developer settings → Personal access tokens → Tokens (classic)</strong>.
-                </li>
-                <li>
-                  Kliknij <em>Generate new token (classic)</em> i zaznacz wyłącznie pole{' '}
-                  <strong>gist</strong>.
-                </li>
-                <li>Skopiuj wygenerowany token i wklej go tutaj (na telefonie i na komputerze).</li>
-              </ol>
-            </details>
-          </div>
+              <div>
+                <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
+                  ID prywatnego Gista (opcjonalne — wykrywa się automatycznie)
+                </label>
+                <input
+                  type="text"
+                  value={gistId}
+                  onChange={(e) => setGistId(e.target.value)}
+                  placeholder="Zostaw puste przy pierwszym połączeniu"
+                  className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-mono"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-xs font-bold text-[#253029] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoSyncEnabled}
+                  onChange={(e) => setAutoSyncEnabled(e.target.checked)}
+                  className="accent-[#124B38]"
+                />
+                Synchronizuj automatycznie po zmianach i powrocie Wi-Fi
+              </label>
+
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <button
+                  type="button"
+                  disabled={isSyncing || !githubToken.trim()}
+                  onClick={async () => {
+                    const draft: LocalIntegrationConfig = {
+                      ...integrationConfig,
+                      githubToken: githubToken.trim(),
+                      gistId: gistId.trim(),
+                      autoSyncEnabled,
+                      geminiApiKey: geminiApiKey.trim(),
+                      geminiModel: geminiModel.trim() || DEFAULT_GEMINI_MODEL
+                    };
+                    onSaveIntegrationConfig(draft);
+                    await onTriggerSyncNow(draft);
+                  }}
+                  className="flex-1 py-2 px-3 rounded-xl bg-[#124B38] disabled:opacity-45 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                  {isSyncing ? 'Synchronizuję...' : 'Synchronizuj teraz'}
+                </button>
+              </div>
+
+              {(syncFeedback || integrationConfig.lastSyncedAt) && (
+                <div className="text-[11px] text-[#4E5A53] bg-[#F6F4EE] rounded-xl px-3 py-2 space-y-0.5">
+                  {syncFeedback && <div className="font-bold text-[#155E42]">{syncFeedback}</div>}
+                  {integrationConfig.lastSyncedAt && (
+                    <div>
+                      Ostatnia synchronizacja:{' '}
+                      {new Date(integrationConfig.lastSyncedAt).toLocaleString('pl-PL')}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <details className="text-[11px] text-[#5C6660]">
+                <summary className="cursor-pointer font-bold text-[#14533C]">
+                  Jak zdobyć darmowy token GitHub? (30 sekund)
+                </summary>
+                <ol className="list-decimal list-inside mt-1.5 space-y-1 leading-relaxed">
+                  <li>
+                    Wejdź na <strong>github.com → Settings → Developer settings → Personal access tokens → Tokens (classic)</strong>.
+                  </li>
+                  <li>
+                    Kliknij <em>Generate new token (classic)</em> i zaznacz wyłącznie pole{' '}
+                    <strong>gist</strong>.
+                  </li>
+                  <li>Skopiuj wygenerowany token i wklej go tutaj (na telefonie i na komputerze).</li>
+                </ol>
+              </details>
+            </>,
+            <span className="text-[10px] font-bold text-[#155E42] bg-[#E3F3E8] px-2 py-0.5 rounded-full">
+              GitHub Gist
+            </span>
+          )}
 
           {/* Hybrid AI Assistant (Offline + Gemini API) */}
-          <div className="bg-white rounded-2xl p-3.5 border border-[#EAE6DC] space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-[#16231B] flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-[#175941]" /> Asystent AI przepisów
-              </span>
-              <span className="text-[10px] font-bold text-[#155E42] bg-[#DCF4C6] px-2 py-0.5 rounded-full">
-                Offline + Gemini
-              </span>
-            </div>
+          {renderSection(
+            'aiAssistant',
+            'Asystent AI przepisów',
+            <Sparkles className="w-4 h-4" />,
+            <>
+              <p className="text-[11px] text-[#5E6862] leading-relaxed">
+                Proste modyfikacje (podmiany, gramatury, skalowanie kcal/białka) działają{' '}
+                <strong>100% offline</strong>. Wklej swój darmowy klucz z{' '}
+                <strong>Google AI Studio</strong>, aby przerabiać przepisy swobodnym językiem i
+                tworzyć nowe dania. Klucz zostaje wyłącznie na tym urządzeniu.
+              </p>
 
-            <p className="text-[11px] text-[#5E6862] leading-relaxed">
-              Proste modyfikacje (podmiany, gramatury, skalowanie kcal/białka) działają{' '}
-              <strong>100% offline</strong>. Wklej swój darmowy klucz z{' '}
-              <strong>Google AI Studio</strong>, aby przerabiać przepisy swobodnym językiem i
-              tworzyć nowe dania. Klucz zostaje wyłącznie na tym urządzeniu.
-            </p>
+              <div>
+                <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
+                  Klucz Gemini API (opcjonalny, darmowy w aistudio.google.com)
+                </label>
+                <input
+                  type="password"
+                  value={geminiApiKey}
+                  onChange={(e) => setGeminiApiKey(e.target.value)}
+                  placeholder="AQ.... lub AIza..."
+                  autoComplete="off"
+                  className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-mono"
+                />
+              </div>
 
-            <div>
-              <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
-                Klucz Gemini API (opcjonalny, darmowy w aistudio.google.com)
-              </label>
-              <input
-                type="password"
-                value={geminiApiKey}
-                onChange={(e) => setGeminiApiKey(e.target.value)}
-                placeholder="AQ.... lub AIza..."
-                autoComplete="off"
-                className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-mono"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
-                Model Gemini
-              </label>
-              <select
-                value={geminiModel}
-                onChange={(e) => setGeminiModel(e.target.value)}
-                className="fit-select w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2.5 py-2 text-xs font-semibold"
-              >
-                <option value="gemini-flash-latest">
-                  gemini-flash-latest (zalecany, zawsze najnowszy Flash)
-                </option>
-                <option value="gemini-flash-lite-latest">
-                  gemini-flash-lite-latest (ekspresowy, najwyższe limity)
-                </option>
-                <option value="gemini-pro-latest">
-                  gemini-pro-latest (najdokładniejszy)
-                </option>
-              </select>
-            </div>
-          </div>
+              <div>
+                <label className="block text-[10.5px] font-bold text-[#6B746E] mb-1">
+                  Model Gemini
+                </label>
+                <select
+                  value={geminiModel}
+                  onChange={(e) => setGeminiModel(e.target.value)}
+                  className="fit-select w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2.5 py-2 text-xs font-semibold"
+                >
+                  <option value="gemini-flash-latest">
+                    gemini-flash-latest (zalecany, zawsze najnowszy Flash)
+                  </option>
+                  <option value="gemini-flash-lite-latest">
+                    gemini-flash-lite-latest (ekspresowy, najwyższe limity)
+                  </option>
+                  <option value="gemini-pro-latest">
+                    gemini-pro-latest (najdokładniejszy)
+                  </option>
+                </select>
+              </div>
+            </>,
+            <span className="text-[10px] font-bold text-[#155E42] bg-[#DCF4C6] px-2 py-0.5 rounded-full">
+              Offline + Gemini
+            </span>
+          )}
 
           {/* PWA Install helper */}
-          <div className="bg-white rounded-2xl p-3.5 border border-[#EAE6DC] space-y-2">
-            <div className="flex items-center gap-2 text-xs font-extrabold text-[#16231B]">
-              <Smartphone className="w-4 h-4 text-[#175941]" /> Instalacja na telefonie (PWA)
-            </div>
-            {canInstallPwa ? (
+          {renderSection(
+            'pwaInstall',
+            'Instalacja na telefonie (PWA)',
+            <Smartphone className="w-4 h-4" />,
+            canInstallPwa ? (
               <button
                 type="button"
                 onClick={onTriggerInstallPwa}
@@ -717,68 +765,68 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <strong>iPhone (Safari):</strong> przycisk <em>Udostępnij</em> →{' '}
                 <em>Dodaj do ekranu początkowego</em>.
               </p>
-            )}
-          </div>
+            )
+          )}
 
           {/* Security, Backup & PC <-> Phone transfer */}
-          <div className="bg-white rounded-2xl p-3.5 border border-[#EAE6DC] space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold text-[#16231B] flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-[#175941]" /> Bezpieczeństwo i kopia danych
-              </span>
-              <span className="text-[10.5px] font-bold text-[#155E42] bg-[#E3F3E8] px-2 py-0.5 rounded-full">
-                {isPersistentStorage ? 'Pamięć chroniona' : '100% Offline'}
-              </span>
-            </div>
-            <p className="text-[11.5px] text-[#5E6862] leading-relaxed">
-              Wszystkie dane są zapisane lokalnie wyłącznie na Twoim urządzeniu (zero kont, opłat i
-              chmur). Możesz dodać nowe przepisy na PC, wyeksportować plik JSON i scalić go na
-              telefonie.
-            </p>
+          {renderSection(
+            'backup',
+            'Bezpieczeństwo i kopia danych',
+            <ShieldCheck className="w-4 h-4" />,
+            <>
+              <p className="text-[11.5px] text-[#5E6862] leading-relaxed">
+                Wszystkie dane są zapisane lokalnie wyłącznie na Twoim urządzeniu (zero kont, opłat i
+                chmur). Możesz dodać nowe przepisy na PC, wyeksportować plik JSON i scalić go na
+                telefonie.
+              </p>
 
-            <div className="grid grid-cols-1 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={handleExportJson}
-                className="w-full py-2.5 px-3 rounded-xl bg-[#F2EFE8] hover:bg-[#E7E3D9] text-xs font-bold text-[#1D2721] flex items-center justify-center gap-2"
-              >
-                <Download className="w-4 h-4 text-[#175941]" /> Pobierz kopię zapasową (.json)
-              </button>
+              <div className="grid grid-cols-1 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleExportJson}
+                  className="w-full py-2.5 px-3 rounded-xl bg-[#F2EFE8] hover:bg-[#E7E3D9] text-xs font-bold text-[#1D2721] flex items-center justify-center gap-2"
+                >
+                  <Download className="w-4 h-4 text-[#175941]" /> Pobierz kopię zapasową (.json)
+                </button>
 
-              <label className="w-full py-2.5 px-3 rounded-xl bg-[#E5F3EA] hover:bg-[#D7ECDF] text-xs font-bold text-[#14533C] flex items-center justify-center gap-2 cursor-pointer">
-                <FilePlus2 className="w-4 h-4" /> Scal przepisy i produkty z PC (.json)
-                <input
-                  type="file"
-                  accept="application/json,.json"
-                  onChange={(e) => handleFileImport(e, 'merge')}
-                  className="hidden"
-                />
-              </label>
+                <label className="w-full py-2.5 px-3 rounded-xl bg-[#E5F3EA] hover:bg-[#D7ECDF] text-xs font-bold text-[#14533C] flex items-center justify-center gap-2 cursor-pointer">
+                  <FilePlus2 className="w-4 h-4" /> Scal przepisy i produkty z PC (.json)
+                  <input
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={(e) => handleFileImport(e, 'merge')}
+                    className="hidden"
+                  />
+                </label>
 
-              <label className="w-full py-2.5 px-3 rounded-xl bg-[#F2EFE8] hover:bg-[#E7E3D9] text-xs font-bold text-[#354039] flex items-center justify-center gap-2 cursor-pointer">
-                <Upload className="w-4 h-4" /> Przywróć pełną kopię z pliku (.json)
-                <input
-                  type="file"
-                  accept="application/json,.json"
-                  onChange={(e) => handleFileImport(e, 'full')}
-                  className="hidden"
-                />
-              </label>
+                <label className="w-full py-2.5 px-3 rounded-xl bg-[#F2EFE8] hover:bg-[#E7E3D9] text-xs font-bold text-[#354039] flex items-center justify-center gap-2 cursor-pointer">
+                  <Upload className="w-4 h-4" /> Przywróć pełną kopię z pliku (.json)
+                  <input
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={(e) => handleFileImport(e, 'full')}
+                    className="hidden"
+                  />
+                </label>
 
-              <button
-                type="button"
-                onClick={() => {
-                  onResetSampleLogs();
-                  setStatusMessage(
-                    'Wyczyszczono przykładowe posiłki i pomiary wagi — baza przepisów pozostała nienaruszona.'
-                  );
-                }}
-                className="w-full py-2 px-3 rounded-xl text-[11.5px] font-bold text-rose-700 hover:bg-rose-50"
-              >
-                Wyczyść wpisane posiłki i wagę (zachowaj przepisy)
-              </button>
-            </div>
-          </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetSampleLogs();
+                    setStatusMessage(
+                      'Wyczyszczono przykładowe posiłki i pomiary wagi — baza przepisów pozostała nienaruszona.'
+                    );
+                  }}
+                  className="w-full py-2 px-3 rounded-xl text-[11.5px] font-bold text-rose-700 hover:bg-rose-50"
+                >
+                  Wyczyść wpisane posiłki i wagę (zachowaj przepisy)
+                </button>
+              </div>
+            </>,
+            <span className="text-[10.5px] font-bold text-[#155E42] bg-[#E3F3E8] px-2 py-0.5 rounded-full">
+              {isPersistentStorage ? 'Pamięć chroniona' : '100% Offline'}
+            </span>
+          )}
         </div>
 
         <div className="p-4 bg-white border-t border-[#EAE6DC]">

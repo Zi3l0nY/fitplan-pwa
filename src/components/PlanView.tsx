@@ -22,6 +22,7 @@ import {
   addDaysISO,
   calcEntryMacros,
   calcRecipeMacros,
+  fitDayServingsToTarget,
   formatPlNumber,
   formatPolishLongDate,
   formatPolishShortDay,
@@ -127,6 +128,8 @@ export const PlanView: React.FC<PlanViewProps> = ({
       number,
       { recipe: Recipe; batchId?: string; idx?: number; total?: number }
     >();
+    const chosenProductIds = new Set<string>();
+    const usedRecipeIds = new Set<string>();
 
     if (lunchSlot && lunchCandidates.length > 0) {
       let dayCursor = 0;
@@ -135,6 +138,8 @@ export const PlanView: React.FC<PlanViewProps> = ({
         const span = Math.min(lunchBatchDays, autoDays - dayCursor);
         const picked = lunchCandidates[rot % lunchCandidates.length];
         rot++;
+        usedRecipeIds.add(picked.id);
+        picked.ingredients.forEach((ing) => chosenProductIds.add(ing.productId));
         const batchId = span > 1 ? makeId('batch') : undefined;
         for (let b = 0; b < span; b++) {
           usedLunchByDay.set(dayCursor + b, {
@@ -148,10 +153,70 @@ export const PlanView: React.FC<PlanViewProps> = ({
       }
     }
 
+    // Zero-waste picker for non-lunch slots: repeat recipes in 2-3 day blocks & prefer shared ingredients,
+    // while strictly preventing the same recipe from appearing in two different slots on the same day.
+    const slotRecipeByDay = new Map<string, Recipe[]>();
+    const randomOffset = Math.floor(Math.random() * 100);
+
+    activeSlots.forEach((slot, sIdx) => {
+      if (slot.id === 'lunch') return;
+      const candidates = plannerRecipes.filter((r) => r.mealTypes.includes(slot.id));
+      const basePool = candidates.length > 0 ? candidates : plannerRecipes;
+      const pickedPerDay: Recipe[] = [];
+
+      let dayCursor = 0;
+      let blockIdx = 0;
+      while (dayCursor < autoDays) {
+        // 2-day blocks (or 3 days when autoDays === 3 and only 1 day would remain) to finish opened packs
+        const remaining = autoDays - dayCursor;
+        const span = remaining === 3 ? 3 : Math.min(2, remaining);
+
+        // Strictly exclude recipes already assigned to another slot on any day in this block
+        const sameDayUsedIds = new Set<string>();
+        for (let b = 0; b < span; b++) {
+          const d = dayCursor + b;
+          const lunchInfo = usedLunchByDay.get(d);
+          if (lunchInfo) sameDayUsedIds.add(lunchInfo.recipe.id);
+          slotRecipeByDay.forEach((arr) => {
+            if (arr[d]) sameDayUsedIds.add(arr[d].id);
+          });
+        }
+        const distinctPool = basePool.filter((r) => !sameDayUsedIds.has(r.id));
+        const pool = distinctPool.length > 0 ? distinctPool : basePool;
+
+        const scored = pool.map((rec, idx) => {
+          let overlapScore = 0;
+          for (const ing of rec.ingredients) {
+            if (chosenProductIds.has(ing.productId)) {
+              const prod = productsMap.get(ing.productId);
+              overlapScore += prod?.packGrams ? 3 : 1;
+            }
+          }
+          const alreadyUsedPenalty = usedRecipeIds.has(rec.id) ? -100 : 0;
+          const tieBreaker = ((idx + randomOffset + sIdx * 3 + blockIdx * 5) % pool.length) * 0.01;
+          return { rec, score: overlapScore + alreadyUsedPenalty + tieBreaker };
+        });
+        scored.sort((a, b) => b.score - a.score);
+        const picked = scored[0].rec;
+        usedRecipeIds.add(picked.id);
+        picked.ingredients.forEach((ing) => chosenProductIds.add(ing.productId));
+
+        for (let b = 0; b < span; b++) {
+          pickedPerDay.push(picked);
+        }
+        dayCursor += span;
+        blockIdx++;
+      }
+      slotRecipeByDay.set(slot.id, pickedPerDay);
+    });
+
+    // Lock batch lunch servings so all days of a multi-day batch share the exact same multiplier
+    const batchLockedServings = new Map<string, number>();
+
     dates.forEach((iso, dIdx) => {
       const dayPicks: { slot: MealSlotConfig; recipe: Recipe; batch?: { id?: string; idx?: number; total?: number } }[] = [];
 
-      activeSlots.forEach((slot, sIdx) => {
+      activeSlots.forEach((slot) => {
         if (slot.id === 'lunch' && usedLunchByDay.has(dIdx)) {
           const info = usedLunchByDay.get(dIdx)!;
           dayPicks.push({
@@ -161,22 +226,27 @@ export const PlanView: React.FC<PlanViewProps> = ({
           });
           return;
         }
-        const candidates = plannerRecipes.filter((r) => r.mealTypes.includes(slot.id));
-        const pool = candidates.length > 0 ? candidates : plannerRecipes;
-        const picked = pool[(dIdx + sIdx * 2) % pool.length];
+        const picked = slotRecipeByDay.get(slot.id)?.[dIdx] ?? plannerRecipes[0];
         dayPicks.push({ slot, recipe: picked });
       });
 
-      // Compute raw kcal of day & adjust portion multiplier smoothly to match targetKcal
-      const rawKcal = dayPicks.reduce(
-        (acc, p) => acc + calcRecipeMacros(p.recipe, productsMap).kcal,
-        0
+      // Fit per-meal multipliers in 0.05 steps so daily kcal (with snapToPacks & whole pieces) stays <= targetKcal
+      const fittedServings = fitDayServingsToTarget(
+        dayPicks.map((p) => ({
+          recipe: p.recipe,
+          batchDays: p.batch?.total ?? 1,
+          preferStable: Boolean(p.batch?.total && p.batch.total > 1),
+          fixedServings: p.batch?.id ? batchLockedServings.get(p.batch.id) : undefined
+        })),
+        productsMap,
+        settings.targetKcal
       );
-      const ratio = rawKcal > 0 ? settings.targetKcal / rawKcal : 1;
-      // Snap multiplier to friendly 0.25 steps between 0.5 and 1.75
-      const snappedServings = Math.max(0.5, Math.min(1.75, Math.round(ratio * 4) / 4));
 
-      for (const item of dayPicks) {
+      dayPicks.forEach((item, idx) => {
+        const s = fittedServings[idx] ?? 1;
+        if (item.batch?.id && !batchLockedServings.has(item.batch.id)) {
+          batchLockedServings.set(item.batch.id, s);
+        }
         generated.push({
           id: makeId('entry'),
           date: iso,
@@ -184,13 +254,13 @@ export const PlanView: React.FC<PlanViewProps> = ({
           time: item.slot.defaultTime,
           kind: 'recipe',
           recipeId: item.recipe.id,
-          servings: snappedServings,
+          servings: s,
           eaten: false,
           batchGroupId: item.batch?.id,
           batchDayIndex: item.batch?.idx,
           batchTotalDays: item.batch?.total
         });
-      }
+      });
     });
 
     onReplaceRangeEntries(dates, generated);
@@ -398,8 +468,7 @@ export const PlanView: React.FC<PlanViewProps> = ({
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold text-[#16231B]">
-                  {slot.name}{' '}
-                  <span className="text-[#78827C] font-medium">· {slot.defaultTime}</span>
+                  {slot.name}
                 </span>
                 <button
                   type="button"
@@ -501,7 +570,7 @@ export const PlanView: React.FC<PlanViewProps> = ({
               >
                 <div>
                   <div className="text-xs text-[#6B746E]">
-                    {slotMap.get(entry.slotId)?.name || 'Dodatkowy'} · {entry.time}
+                    {slotMap.get(entry.slotId)?.name || 'Dodatkowy'}
                   </div>
                   <div className="text-sm font-bold text-[#16231B]">
                     {recipe?.name || entry.customTitle || 'Posiłek'}

@@ -6,7 +6,7 @@ import {
 } from '../types';
 import { DEFAULT_BODY_PROFILE } from '../utils/nutrition';
 
-export const CURRENT_DB_VERSION = 5;
+export const CURRENT_DB_VERSION = 7;
 
 export const DEFAULT_MEAL_SLOTS: MealSlotConfig[] = [
   { id: 'breakfast', name: 'Śniadanie', defaultTime: '09:00', codePrefix: 'S', enabled: true },
@@ -46,6 +46,8 @@ export const SEED_PRODUCTS: Product[] = [
     carbsPer100g: 0,
     defaultUnitName: 'porcja',
     defaultUnitGrams: 180,
+    packGrams: 500,
+    packName: 'opak. 500 g',
     sourceKind: 'homemade'
   },
   {
@@ -58,6 +60,8 @@ export const SEED_PRODUCTS: Product[] = [
     carbsPer100g: 0,
     defaultUnitName: 'porcja',
     defaultUnitGrams: 170,
+    packGrams: 500,
+    packName: 'opak. 500 g',
     sourceKind: 'homemade'
   },
   {
@@ -94,6 +98,8 @@ export const SEED_PRODUCTS: Product[] = [
     carbsPer100g: 0,
     defaultUnitName: 'puszka',
     defaultUnitGrams: 120,
+    packGrams: 120,
+    packName: 'puszka 120 g',
     sourceKind: 'ready'
   },
   {
@@ -118,6 +124,8 @@ export const SEED_PRODUCTS: Product[] = [
     carbsPer100g: 2.0,
     defaultUnitName: 'kostka',
     defaultUnitGrams: 180,
+    packGrams: 180,
+    packName: 'kostka 180 g',
     sourceKind: 'ready'
   },
 
@@ -142,8 +150,10 @@ export const SEED_PRODUCTS: Product[] = [
     proteinPer100g: 18.5,
     fatPer100g: 2.5,
     carbsPer100g: 3.5,
-    defaultUnitName: 'pół kostki',
-    defaultUnitGrams: 125,
+    defaultUnitName: 'kostka',
+    defaultUnitGrams: 250,
+    packGrams: 250,
+    packName: 'kostka 250 g',
     sourceKind: 'ready'
   },
   {
@@ -154,8 +164,10 @@ export const SEED_PRODUCTS: Product[] = [
     proteinPer100g: 12.0,
     fatPer100g: 0.2,
     carbsPer100g: 4.1,
-    defaultUnitName: 'pół kubka',
-    defaultUnitGrams: 225,
+    defaultUnitName: 'kubek',
+    defaultUnitGrams: 450,
+    packGrams: 450,
+    packName: 'kubek 450 g',
     sourceKind: 'ready'
   },
   {
@@ -168,6 +180,8 @@ export const SEED_PRODUCTS: Product[] = [
     carbsPer100g: 5.0,
     defaultUnitName: 'łyżka',
     defaultUnitGrams: 30,
+    packGrams: 400,
+    packName: 'kubek 400 g',
     sourceKind: 'ready'
   },
   {
@@ -180,6 +194,8 @@ export const SEED_PRODUCTS: Product[] = [
     carbsPer100g: 1.5,
     defaultUnitName: 'porcja',
     defaultUnitGrams: 50,
+    packGrams: 125,
+    packName: 'opak. 125 g',
     sourceKind: 'ready'
   },
   {
@@ -290,6 +306,8 @@ export const SEED_PRODUCTS: Product[] = [
     carbsPer100g: 78.5,
     defaultUnitName: 'woreczek',
     defaultUnitGrams: 100,
+    packGrams: 100,
+    packName: 'woreczek 100 g',
     sourceKind: 'homemade'
   },
   {
@@ -338,8 +356,8 @@ export const SEED_PRODUCTS: Product[] = [
     proteinPer100g: 0.7,
     fatPer100g: 0.1,
     carbsPer100g: 3.0,
-    defaultUnitName: 'porcja',
-    defaultUnitGrams: 100,
+    defaultUnitName: 'szt.',
+    defaultUnitGrams: 280,
     sourceKind: 'ready'
   },
   {
@@ -350,8 +368,8 @@ export const SEED_PRODUCTS: Product[] = [
     proteinPer100g: 1.0,
     fatPer100g: 0.3,
     carbsPer100g: 6.0,
-    defaultUnitName: 'pół szt.',
-    defaultUnitGrams: 80,
+    defaultUnitName: 'szt.',
+    defaultUnitGrams: 160,
     sourceKind: 'ready'
   },
   {
@@ -374,8 +392,8 @@ export const SEED_PRODUCTS: Product[] = [
     proteinPer100g: 1.2,
     fatPer100g: 0.2,
     carbsPer100g: 3.2,
-    defaultUnitName: 'garść',
-    defaultUnitGrams: 100,
+    defaultUnitName: 'główka',
+    defaultUnitGrams: 700,
     sourceKind: 'ready'
   },
   {
@@ -386,8 +404,8 @@ export const SEED_PRODUCTS: Product[] = [
     proteinPer100g: 0.9,
     fatPer100g: 0.1,
     carbsPer100g: 2.9,
-    defaultUnitName: 'garść',
-    defaultUnitGrams: 50,
+    defaultUnitName: 'główka',
+    defaultUnitGrams: 300,
     sourceKind: 'ready'
   },
   {
@@ -398,8 +416,10 @@ export const SEED_PRODUCTS: Product[] = [
     proteinPer100g: 3.1,
     fatPer100g: 0.3,
     carbsPer100g: 3.3,
-    defaultUnitName: 'garść',
-    defaultUnitGrams: 100,
+    defaultUnitName: 'tacka',
+    defaultUnitGrams: 250,
+    packGrams: 250,
+    packName: 'tacka 250 g',
     sourceKind: 'homemade'
   },
   {
@@ -410,8 +430,10 @@ export const SEED_PRODUCTS: Product[] = [
     proteinPer100g: 3.3,
     fatPer100g: 0.7,
     carbsPer100g: 4.4,
-    defaultUnitName: 'łyżka',
-    defaultUnitGrams: 10,
+    defaultUnitName: 'pęczek',
+    defaultUnitGrams: 30,
+    packGrams: 30,
+    packName: 'pęczek',
     sourceKind: 'ready'
   },
   {
@@ -422,8 +444,10 @@ export const SEED_PRODUCTS: Product[] = [
     proteinPer100g: 2.9,
     fatPer100g: 1.2,
     carbsPer100g: 15.8,
-    defaultUnitName: '1/4 puszki',
-    defaultUnitGrams: 70,
+    defaultUnitName: 'puszka',
+    defaultUnitGrams: 280,
+    packGrams: 280,
+    packName: 'puszka 280 g',
     sourceKind: 'ready'
   },
   {
@@ -434,8 +458,10 @@ export const SEED_PRODUCTS: Product[] = [
     proteinPer100g: 7.5,
     fatPer100g: 0.6,
     carbsPer100g: 16.5,
-    defaultUnitName: '1/3 puszki',
-    defaultUnitGrams: 80,
+    defaultUnitName: 'puszka',
+    defaultUnitGrams: 240,
+    packGrams: 240,
+    packName: 'puszka 240 g',
     sourceKind: 'ready'
   },
   {
@@ -446,8 +472,10 @@ export const SEED_PRODUCTS: Product[] = [
     proteinPer100g: 2.1,
     fatPer100g: 1.8,
     carbsPer100g: 12.8,
-    defaultUnitName: 'pół paczki',
-    defaultUnitGrams: 375,
+    defaultUnitName: 'paczka',
+    defaultUnitGrams: 750,
+    packGrams: 750,
+    packName: 'paczka 750 g',
     sourceKind: 'homemade'
   },
   {
@@ -460,6 +488,8 @@ export const SEED_PRODUCTS: Product[] = [
     carbsPer100g: 2.5,
     defaultUnitName: 'porcja',
     defaultUnitGrams: 120,
+    packGrams: 450,
+    packName: 'paczka 450 g',
     sourceKind: 'homemade'
   },
   {
@@ -472,6 +502,8 @@ export const SEED_PRODUCTS: Product[] = [
     carbsPer100g: 6.5,
     defaultUnitName: 'porcja',
     defaultUnitGrams: 150,
+    packGrams: 450,
+    packName: 'paczka 450 g',
     sourceKind: 'homemade'
   },
 
@@ -510,6 +542,8 @@ export const SEED_PRODUCTS: Product[] = [
     carbsPer100g: 9.2,
     defaultUnitName: 'garść',
     defaultUnitGrams: 100,
+    packGrams: 450,
+    packName: 'paczka 450 g',
     sourceKind: 'ready'
   },
 
@@ -734,9 +768,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_bell_pepper', grams: 80, unitLabel: '1/2 szt.' }
     ],
     steps: [
-      'Złóż 2 podwójne kanapki z chleba tostowego, szynki i sera żółtego.',
-      'Włóż do air fryera na 180°C na 5 minut (albo podpiecz w piekarniku / na suchej patelni), aż ser się rozpuści.',
-      'Podawaj z ketchupem oraz pokrojonym ogórkiem i papryką.'
+      'Odmierz na wadze wszystkie składniki z listy powyżej (chleb tostowy, szynkę, ser żółty, ketchup oraz warzywa).',
+      'Rozłóż połowę kromek chleba na desce. Na każdą połóż równą część plastrów szynki oraz sera żółtego, a następnie przykryj pozostałymi kromkami, lekko dociskając dłonią.',
+      'Rozgrzej air fryera do 180°C (ok. 1 min). Włóż złożone tosty do koszyka (możesz docisnąć kratką lub wykałaczką, żeby wierzch nie uniósł się od nawiewu) i piecz przez 5–6 minut, aż pieczywo będzie złociste i chrupiące, a ser całkowicie się rozpuści. Alternatywa: podpiecz na suchej patelni po 2,5 min z każdej strony pod przykrywką.',
+      'W trakcie pieczenia umyj i pokrój w słupki lub plastry świeżego ogórka i paprykę — posyp warzywa 1 g soli (szczyptą), jeśli lubisz.',
+      'Wyjmij gorące tosty, przekrój po przekątnej na trójkąty i podawaj z odmierzoną porcją ketchupu oraz świeżymi warzywami obok.'
     ]
   },
   {
@@ -760,9 +796,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_chives', grams: 10, unitLabel: '1 łyżka' }
     ],
     steps: [
-      'Pokrój pieczarki i szynkę, podsmaż je 3–4 minuty na maśle na patelni.',
-      'Wbij 3 jajka, dopraw solą i pieprzem i mieszaj na małym ogniu do ścięcia.',
-      'Posyp szczypiorkiem i zjedz z chlebem żytnim oraz świeżym ogórkiem.'
+      'Umyj i osusz pieczarki, pokrój je w cienkie plasterki (ok. 3 mm). Szynkę pokrój w kostkę ok. 1 cm, szczypiorek drobno posiekaj, a świeżego ogórka pokrój w plastry.',
+      'Rozgrzej patelnię na średnim ogniu i rozpuść na niej odmierzoną ilość masła (uważaj, żeby nie przypalić).',
+      'Wrzuć pieczarki i szynkę na patelnię, dopraw 1 g soli i 0,5 g czarnego pieprzu. Smaż przez 3–4 minuty, mieszając co chwilę, aż pieczarki odparują wodę i lekko się zarumienią.',
+      'Zmniejsz ogień na mały. Wbij odmierzone jajka bezpośrednio na patelnię, dodaj jeszcze ok. 1 g soli i 0,5 g pieprzu. Mieszaj spokojnie łopatką przez 2–3 minuty, aż białko się zetnie, a jajecznica pozostanie kremowa (nie przesuszaj).',
+      'Zdejmij z ognia, posyp posiekanym szczypiorkiem i podawaj z odmierzonym chlebem żytnim oraz świeżym ogórkiem.'
     ]
   },
   {
@@ -786,9 +824,12 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_ketchup', grams: 15, unitLabel: '1 łyżka' }
     ],
     steps: [
-      'Roztrzep jajka w miseczce z solą i wylej na lekko natłuszczoną patelnię.',
-      'Po minucie połóż na wierzchu placek tortilli, obróć całość na drugą stronę i ułóż szynkę, mozzarellę oraz kukurydzę.',
-      'Gdy ser się rozpuści, dodaj poszatkowaną kapustę pekińską i ketchup, zwiń w rulon.'
+      'Odsącz kukurydzę na sitku i odważ potrzebną porcję. Poszatkuj kapustę pekińską w cienkie paski, a szynkę pokrój w mniejsze kawałki lub paski.',
+      'Wbij jajka do miseczki, dodaj 1 g soli oraz 0,5 g pieprzu i dokładnie roztrzep widelcem na jednolitą masę.',
+      'Rozgrzej nieprzywierającą patelnię (ok. 24–26 cm) na średnio-małym ogniu (możesz przetrzeć ją 1–2 g oleju ręcznikiem papierowym). Wylej masę jajeczną i rozprowadź po całym dnie.',
+      'Po ok. 60–90 sekundach, gdy spód jajka się zetnie, a wierzch będzie jeszcze lekko wilgotny, połóż na nim placek tortilli i lekko dociśnij. Po kolejnych 30 sekundach energicznie obróć całość na drugą stronę (tortillą do dołu).',
+      'Na jajku ułóż szynkę, tartą mozzarellę i kukurydzę. Smaż na małym ogniu ok. 2 minuty pod przykrywką, aż ser całkowicie się roztopi.',
+      'Zsuń na talerz, dołóż na środek poszatkowaną kapustę pekińską i odmierzoną porcję ketchupu, po czym ciasno zwiń w rulon i przekrój na pół.'
     ],
     notes: 'Świetnie zużywa otwartą puszkę kukurydzy i paczkę tortilli.'
   },
@@ -811,8 +852,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_bell_pepper', grams: 100, unitLabel: '1/2 dużej szt.' }
     ],
     steps: [
-      'Naciętą bułkę lub parówki z serem wrzuć do air fryera (180°C, 5 min) albo podgrzej parówki 1,5 min w mikrofali.',
-      'Polej łagodnym ketchupem i zjedz z chrupiącą papryką.'
+      'Zdejmij osłonki z parówek i natnij każdą płytko w 2–3 miejscach wzdłuż (nie przekrawaj na wylot). Bułkę przekrój wzdłuż tak, żeby jedna krawędź pozostała połączona jak kieszonka.',
+      'Włóż odmierzone plastry sera żółtego do wnętrza bułki lub owiń nim parówki i umieść parówki w środku bułki.',
+      'Rozgrzej air fryera do 180°C i piecz całość przez 5 minut, aż bułka będzie lekko chrupiąca, parówki gorące, a ser całkowicie roztopiony. Alternatywa bez air fryera: podgrzej parówki z serem w mikrofali przez 90 sekund (700–800 W), a bułkę podpiecz chwilę na suchej patelni.',
+      'W międzyczasie umyj paprykę, usuń gniazdo nasienne i pokrój ją w chrupiące paski.',
+      'Polej gorącego hot-doga odmierzoną porcją ketchupu (możesz dodać 2 g musztardy, jeśli lubisz) i podawaj ze świeżą papryką.'
     ]
   },
   {
@@ -835,9 +879,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_cucumber_fresh', grams: 100, unitLabel: 'kawałek' }
     ],
     steps: [
-      'Przekrój bułki na połówki, posmaruj cienko ketchupem.',
-      'Ułóż pokrojoną szynkę, cienkie plasterki pieczarek i posyp mozzarellą oraz ziołami prowansalskimi.',
-      'Zapiekaj w air fryerze (180°C przez 6–7 min) lub piekarniku (200°C przez 10 min).'
+      'Przekrój bułki na równe połówki. Pieczarki umyj, osusz i pokrój w bardzo cienkie plasterki (ok. 2 mm — wtedy szybko się upieką). Szynkę pokrój w drobną kostkę.',
+      'Posmaruj każdą połówkę bułki równą warstwą odmierzonego ketchupu. Jeśli lubisz, oprósz 1 g suszonego oregano lub ziół prowansalskich.',
+      'Na ketchupie rozłóż równomiernie szynkę, następnie cienkie plasterki pieczarek (lekko posól — ok. 0,5 g soli) i na wierzch rozsyp całą odmierzoną mozzarellę.',
+      'Włóż połówki bułek do air fryera rozgrzanego do 180°C i piecz przez 6–7 minut, aż ser się roztopi i lekko zrumieni. W piekarniku: 200°C (góra-dół) przez 10 minut.',
+      'W trakcie pieczenia pokrój świeżego ogórka w plastry lub słupki. Wyjmij gorące zapiekanki, odczekaj 1 minutę, żeby ser nie parzył, i podawaj z ogórkiem.'
     ]
   },
   {
@@ -861,9 +907,12 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_rye_bread', grams: 70, unitLabel: '2 kromki' }
     ],
     steps: [
-      'Roztrzep jajka w misce, wrzuć pokrojoną szynkę, kostkę papryki i kukurydzę, dopraw solą i słodką papryką.',
-      'Wylej na patelnię z łyżeczką oleju, przykryj pokrywką i smaż 5 minut na małym ogniu.',
-      'Na minutę przed końcem połóż ser żółty na wierzchu. Zjedz z chlebem żytnim.'
+      'Pokrój szynkę i świeżą paprykę w drobną kostkę (ok. 0,5–1 cm), a kukurydzę dokładnie odsącz z zalewy i odważ.',
+      'Wbij jajka do miski, dodaj 1,5 g soli, 0,5 g czarnego pieprzu i 1 g słodkiej papryki. Roztrzep widelcem przez ok. 30 sekund, aż masa lekko się spieni, a następnie wmieszaj pokrojoną szynkę, paprykę i kukurydzę.',
+      'Rozgrzej nieprzywierającą patelnię na średnim ogniu i rozprowadź na niej odmierzoną ilość oleju.',
+      'Wylej masę jajeczną na patelnię, natychmiast zmniejsz ogień na mały i przykryj szczelną pokrywką. Smaż przez 5–6 minut bez podnoszenia pokrywki, aż wierzch omletu się zetnie.',
+      'Na ostatnią minutę smażenia połóż na wierzchu odmierzone plastry sera żółtego i ponownie przykryj, żeby ser się rozpuścił.',
+      'Zsuń omlet na talerz (możesz złożyć go na pół) i podawaj z odmierzonym chlebem żytnim.'
     ]
   },
   {
@@ -886,8 +935,10 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_chives', grams: 10, unitLabel: '1 łyżka' }
     ],
     steps: [
-      'Rozgnieć twaróg widelcem z jogurtem naturalnym, solą, pieprzem i szczypiorkiem.',
-      'Posmaruj chleb pastą twarogową, połóż plastry szynki i świeżego ogórka.'
+      'Odważ twaróg i przełóż go do miski. Dodaj odmierzoną porcję jogurtu naturalnego i dokładnie rozgnieć widelcem przez ok. 1 minutę na gładką, kremową pastę.',
+      'Drobno posiekaj szczypiorek, dodaj do pasty wraz z 1,5 g soli i 0,5 g świeżo mielonego pieprzu, a następnie dokładnie wymieszaj.',
+      'Umyj świeżego ogórka i pokrój go w cienkie plasterki lub słupki.',
+      'Posmaruj równo wszystkie kromki chleba żytniego przygotowaną pastą twarogową, ułóż na wierzchu plastry szynki oraz pokrojonego ogórka i od razu podawaj.'
     ],
     notes: 'Zero gotowania, najtańsze białko z twarogu.'
   },
@@ -912,9 +963,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_light_mayo', grams: 15, unitLabel: '1 łyżka' }
     ],
     steps: [
-      'Wymieszaj jogurt z majonezem i szczyptą czosnku granulowanego, posmaruj tortillę.',
-      'Ułóż pokrojone jajka na twardo, szynkę, ser żółty i poszatkowaną kapustę pekińską.',
-      'Zwiń ciasno w wrapa. Wskazówka: ugotuj od razu 4–6 jajek na 2–3 dni.'
+      'Jeśli nie masz ugotowanych jajek: włóż je do rondelka z zimną wodą (tyle, by zakryła jajka), zagotuj i gotuj dokładnie 8 minut od zawrzenia. Następnie zalej zimną wodą na 2 minuty, obierz i pokrój w kostkę lub ćwiartki.',
+      'W małej miseczce wymieszaj odmierzoną ilość jogurtu naturalnego z majonezem lekkim, 1 g czosnku granulowanego, 0,5 g soli i 0,5 g pieprzu na gładki sos czosnkowy.',
+      'Poszatkuj kapustę pekińską w cienkie paski. Rozłóż placek tortilli na płasko i posmaruj jego środek przygotowanym sosem, zostawiając ok. 2 cm wolnego brzegu dookoła.',
+      'Na sosie ułóż plastry szynki, ser żółty, pokrojone jajka na twardo oraz kapustę pekińską.',
+      'Złóż najpierw prawy i lewy bok tortilli do środka (na ok. 3 cm), a następnie ciasno zwiń od dołu do góry w szczelnego wrapa. Przekrój po skosie na pół.'
     ]
   },
   {
@@ -936,8 +989,10 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_peanut_butter', grams: 15, unitLabel: '1 łyżeczka' }
     ],
     steps: [
-      'Wsyp płatki owsiane do miski, zalej mlekiem i podgrzewaj 2 minuty w mikrofali (albo 3 min w rondelku).',
-      'Wymieszaj z odżywką białkową WPC, dodaj pokrojonego banana i masło orzechowe.'
+      'Wsyp odważone płatki owsiane do głębokiej miski (większej niż objętość mleka, żeby nie wykipiało) i dodaj szczyptę soli (ok. 0,5 g — świetnie podbija słodki smak).',
+      'Wlej odmierzoną ilość mleka, zamieszaj i podgrzewaj w mikrofali przez 2 minuty (moc 700–800 W), mieszając raz w połowie. Alternatywa w rondelku: gotuj 3 minuty na małym ogniu, stale mieszając, aż płatki zgęstnieją.',
+      'Odczekaj 30–60 sekund, aż owsianka lekko przestygnie (nie wrząca — wtedy odżywka się nie zetnie), po czym wsyp odważoną odżywkę białkową WPC i energicznie wymieszaj na gładki krem (w razie potrzeby dolej 20–30 ml ciepłej wody).',
+      'Obierz banana, pokrój w plasterki i ułóż na wierzchu owsianki. Na sam koniec dodaj odważone masło orzechowe (od ciepła owsianki lekko się roztopi).'
     ]
   },
   {
@@ -960,8 +1015,10 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_erythritol', grams: 10, unitLabel: '2 łyżeczki' }
     ],
     steps: [
-      'Wymieszaj skyr z odżywką białkową WPC i erytrytolem (możesz dodać szczyptę cynamonu).',
-      'Wrzuć pokrojone w kostkę jabłko, pokruszone herbatniki i polej masłem orzechowym.'
+      'Odważ skyr naturalny do miski. Wsyp odważoną odżywkę białkową WPC oraz erytrytol (opcjonalnie dodaj 1 g cynamonu).',
+      'Mieszaj dokładnie łyżką przez ok. 30–40 sekund, aż odżywka całkowicie się rozpuści i uzyskasz gęsty, jednolity krem bez grudek.',
+      'Umyj jabłko, usuń gniazdo nasienne i pokrój owoc w równą kostkę (ok. 1 cm). Herbatniki połam w dłoniach na mniejsze kawałki.',
+      'Na kremie ze skyru ułóż pokrojone jabłko, posyp pokruszonymi herbatnikami i polej odważonym masłem orzechowym. Zjedz od razu, żeby herbatniki pozostały chrupiące.'
     ],
     notes: 'Połowa dużego kubka skyru 450g — drugą połowę wykorzystasz następnego dnia.'
   },
@@ -990,9 +1047,12 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_ketchup', grams: 20, unitLabel: '1 łyżka' }
     ],
     steps: [
-      'Pokrój kurczaka w kostkę, obtocz w oleju i ulubionej przyprawie (gyros lub papryka słodka + czosnek granulowany).',
-      'Wrzuć kurczaka z mrożonymi warzywami z ziemniakami do air fryera (190°C, 15 min, zamieszaj w połowie) albo usmaż razem na jednej dużej patelni.',
-      'Podawaj z szybkim sosem z jogurtu naturalnego (z czosnkiem granulowanym i solą) oraz ketchupem.'
+      'Oczyść pierś z kurczaka z błon, osusz ręcznikiem papierowym i pokrój w równą kostkę (ok. 2–2,5 cm). Przełóż mięso do dużej miski.',
+      'Wlej do miski z kurczakiem połowę odmierzonego oleju i wsyp przyprawy (na każdą 1 porcję dzienną ok. 2 g soli, 2 g słodkiej papryki lub przyprawy gyros, 1 g czosnku granulowanego i 0,5 g pieprzu). Dokładnie wymieszaj, żeby każdy kawałek mięsa był pokryty.',
+      'Wsyp do miski (lub bezpośrednio na patelnię / do kosza air fryera) mrożone warzywa na patelnię z ziemniakami (nie rozmrażaj ich wcześniej) i skrop pozostałą częścią oleju. Jeśli gotujesz na 2–3 dni naraz i air fryer jest za mały, użyj dużej patelni (min. 28 cm) albo piekarnika (blacha z papierem, 200°C z termoobiegiem, 22–25 min).',
+      'Air fryer: piecz w 190°C przez 15–18 minut, potrząsając koszem lub mieszając po 8 minutach, aż kurczak będzie w środku całkowicie biały, a ziemniaki miękkie i rumiane. Patelnia: smaż na średnio-dużym ogniu 5 min bez przykrycia (żeby odparowała woda z mrożonki), potem przykryj i duś 10 min mieszając co 3 min.',
+      'W osobnej miseczce przygotuj zimny sos czosnkowy: wymieszaj jogurt naturalny z 1 g czosnku granulowanego i 0,5 g soli (sos i ketchup nakładaj na świeżo przy każdym posiłku, nie podgrzewaj ich z mięsem).',
+      'Porcjowanie (przy gotowaniu na kilka dni): podziel gorącą zawartość patelni/blachy na równą liczbę pudełek (np. 2 lub 3 równe porcje). Po wystudzeniu przechowuj w lodówce do 3 dni. Odgrzewanie: 2,5–3 min w mikrofali (700 W) lub 4 min na patelni z 15 ml wody.'
     ],
     notes: 'Na 2 dni zużywasz równo 1 całą paczkę warzyw z ziemniakami 750g z Biedronki!'
   },
@@ -1016,9 +1076,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_ketchup', grams: 25, unitLabel: '1,5 łyżki' }
     ],
     steps: [
-      'Podsmaż mięso mielone na patelni, dopraw solą, pieprzem, słodką papryką i ziołami prowansalskimi.',
-      'Dorzuć mrożone warzywa z ziemniakami, przykryj i duś ok. 10 minut co jakiś czas mieszając.',
-      'Na talerzu dodaj łagodny ketchup. Idealnie odgrzewa się w mikrofali.'
+      'Rozgrzej dużą, głęboką patelnię (min. 28 cm) lub szeroki garnek na średnio-dużym ogniu i wlej odmierzony olej.',
+      'Wrzuć mięso mielone wieprzowe i rozdrabniaj je drewnianą łopatką na małe grudki. Smaż ok. 5–6 minut, aż mięso całkowicie zmieni kolor z różowego na szarobrązowy i odparuje nadmiar wody.',
+      'Dopraw mięso (na każdą 1 porcję dzienną: ok. 2 g soli, 2 g słodkiej papryki, 1 g czosnku granulowanego, 1 g ziół prowansalskich i 0,5 g czarnego pieprzu) i dokładnie wymieszaj.',
+      'Wsyp bezpośrednio na patelnię mrożone warzywa na patelnię z ziemniakami (bez rozmrażania). Wymieszaj z mięsem, przykryj pokrywką i duś na średnim ogniu przez 10–12 minut, mieszając co 3–4 minuty. Na ostatnie 2 minuty zdejmij pokrywkę, żeby odparował nadmiar płynu.',
+      'Porcjowanie i podanie: podziel gotowe danie równo na planowaną liczbę dni (pudełek). Ketchup nakładaj na świeżo dopiero na talerzu (nie mieszaj go do pudełek na zapas). Odgrzewanie: 2,5–3 min w mikrofali (700 W).'
     ],
     notes: '1 paczka warzyw 750g + ok. 350g mięsa mielonego = gotowy obiad na 2 dni.'
   },
@@ -1046,10 +1108,13 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_ketchup', grams: 20, unitLabel: '1 łyżka' }
     ],
     steps: [
-      'Ziemniaki pokrój w łódeczki lub frytki, kurczaka w paski. Wymieszaj w misce z olejem, słodką papryką, czosnkiem granulowanym i solą.',
-      'Piecz w air fryerze (195°C, 18–20 min; kurczaka możesz dorzucić po pierwszych 6 minutach, żeby był soczysty) lub w piekarniku na jednej blasze.',
-      'Poszatkuj kapustę pekińską, zetrzyj marchewkę i wymieszaj z jogurtem i majonezem.'
-    ]
+      'Obierz ziemniaki, umyj i pokrój w równe słupki (frytki ok. 1 × 1 cm) lub ósemki. Przełóż do miski, zalej zimną wodą na 5 minut (opcjonalnie, dla lepszej chrupkości), po czym dokładnie osusz ręcznikiem papierowym.',
+      'Pierś z kurczaka osusz i pokrój w podłużne paski (stripsy ok. 2 cm szerokości). W osobnej misce wymieszaj mięso z połową oleju oraz przyprawami (na 1 porcję: 2 g soli, 2 g słodkiej papryki, 1 g czosnku granulowanego, 0,5 g pieprzu).',
+      'Ziemniaki wymieszaj w misce z drugą połową oleju i 1,5 g soli (na porcję). Włóż najpierw same ziemniaki do air fryera rozgrzanego do 195°C na 8 minut (lub na blachę do piekarnika 200°C termoobieg na 10 min).',
+      'Po 8 minutach przemieszaj ziemniaki i dorzuć stripsy z kurczaka. Piecz wszystko razem kolejne 11–12 minut w 195°C (w piekarniku 14–15 min), mieszając w połowie, aż kurczak będzie soczysty i ścięty w środku, a frytki złociste.',
+      'Surówka (najlepiej przygotować świeżą albo przechowywać bez sosu): drobno poszatkuj kapustę pekińską, obierz i zetrzyj marchewkę na grubych oczkach. Wymieszaj jogurt naturalny z majonezem lekkim, 1 g soli i 0,5 g pieprzu, po czym połącz z warzywami.',
+      'Podanie i porcjowanie: podziel stripsy i frytki równo na liczbę dni. Ketchup i surówkę dokładaj codziennie na świeżo. Odgrzewanie kolejnego dnia: najlepiej w air fryerze (180°C, 4 min — wraca chrupkość) lub w mikrofali (2,5 min).'
+    ],
   },
   {
     id: 'r_v2_o04',
@@ -1074,9 +1139,12 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_olive_oil', grams: 8, unitLabel: '1,5 łyżeczki' }
     ],
     steps: [
-      'Ugotuj ryż według opakowania.',
-      'Na patelni podsmaż kurczaka w kostce z papryką słodką, wędzoną i czosnkiem granulowanym.',
-      'Dorzuć pokrojoną paprykę, odsączoną kukurydzę, czerwoną fasolę, koncentrat pomidorowy i trochę wody. Duś 5 minut i wymieszaj z ryżem.'
+      'Wsyp odważony suchy ryż do garnka, przepłucz raz zimną wodą na sitku, a następnie zalej wodą w proporcji ok. 200 ml wody na każde 100 g ryżu (dodaj 2 g soli). Gotuj pod przykryciem na małym ogniu ok. 12–14 minut, aż ryż wchłonie wodę, po czym odstaw pod pokrywką na 5 min.',
+      'W trakcie gotowania ryżu pokrój pierś z kurczaka w równą kostkę (ok. 1,5–2 cm), a paprykę w kostkę 1 cm. Kukurydzę i czerwoną fasolę dokładnie odsącz na sitku i przepłucz zimną wodą.',
+      'Rozgrzej głęboką patelnię lub szeroki garnek na średnio-dużym ogniu, wlej olej i wrzuć kurczaka. Dopraw (na każdą 1 porcję: 2 g soli, 2 g słodkiej papryki, 1 g wędzonej papryki, 1 g czosnku granulowanego, 0,5 g pieprzu i opcjonalnie 0,5 g kminu rzymskiego). Smaż 5–6 minut, aż mięso się zetnie.',
+      'Dorzuć pokrojoną paprykę, kukurydzę, czerwoną fasolę oraz odważony koncentrat pomidorowy. Dolej ok. 80–100 ml wody na każdą 1 porcję (żeby powstał gęsty sos), dokładnie wymieszaj i duś pod przykryciem 5–6 minut na średnim ogniu.',
+      'Wsyp ugotowany ryż bezpośrednio do sosu z kurczakiem i warzywami (albo układaj obok w pudełkach). Wymieszaj dokładnie całość, spróbuj i w razie potrzeby dosól.',
+      'Porcjowanie: podziel gorącą całość równo na planowaną liczbę porcji (np. 3 pudełka po 1/3 garnka). Przechowuj w lodówce do 3 dni; odgrzewaj w mikrofali 2,5–3 min (możesz skropić 15 ml wody przed podgrzaniem).'
     ],
     notes: 'Przy gotowaniu na 3 dni zużywasz całą puszkę fasoli i prawie całą puszkę kukurydzy!'
   },
@@ -1102,10 +1170,13 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_olive_oil', grams: 8, unitLabel: '1,5 łyżeczki' }
     ],
     steps: [
-      'Ugotuj makaron, zachowaj kilka łyżek wody z gotowania.',
-      'Na patelni podsmaż pokrojonego kurczaka i pieczarki z solą, czosnkiem granulowanym i ziołami prowansalskimi.',
-      'Zmniejsz ogień na minimum, dodaj jogurt naturalny, trochę wody z makaronu i tartą mozzarellę. Wymieszaj z makaronem.'
-    ]
+      'Zagotuj duży garnek wody (ok. 1 litr na każde 100 g suchego makaronu) z 5–8 g soli. Wrzuć odważony makaron i gotuj al dente (ok. 1 minutę krócej niż na opakowaniu). Przed odcedzeniem koniecznie odlej do kubka ok. 60–80 ml wody z gotowania na każdą 1 porcję!',
+      'W międzyczasie pokrój pierś z kurczaka w kostkę ok. 1,5 cm, a umyte pieczarki w plasterki (ok. 4 mm).',
+      'Rozgrzej dużą patelnię na średnio-dużym ogniu, wlej olej i podsmaż kurczaka z przyprawami (na 1 porcję: 2 g soli, 1 g czosnku granulowanego, 1 g ziół prowansalskich, 0,5 g pieprzu) przez 4 minuty.',
+      'Dorzuć pieczarki i smaż razem kolejne 4–5 minut, aż pieczarki odparują wodę i lekko się zarumienią.',
+      'Zmniejsz ogień na absolutne minimum (ważne, żeby jogurt się nie zwarzył!). Wlej zachowaną ciepłą wodę z makaronu, dodaj jogurt naturalny oraz tartą mozzarellę i energicznie mieszaj przez ok. 1 minutę, aż ser się rozpuści i powstanie gładki, kremowy sos.',
+      'Wrzuć odcedzony makaron na patelnię i dokładnie obtocz w sosie. Podziel całość równo na planowaną liczbę porcji (pudełek). Przy odgrzewaniu kolejnego dnia (mikrofala 2,5 min) dodaj 20–30 ml wody i zamieszaj w połowie, żeby sos znów był kremowy.'
+    ],
   },
   {
     id: 'r_v2_o06',
@@ -1129,9 +1200,12 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_butter', grams: 8, unitLabel: '1,5 łyżeczki' }
     ],
     steps: [
-      'Wymieszaj mięso mielone z jajkiem, płatkami owsianymi (zamiast bułki tartej), solą, pieprzem i słodką papryką. Uformuj kotleciki.',
-      'Piecz kotlety w air fryerze (185°C przez 14–16 min) lub w piekarniku (200°C przez 20 min).',
-      'Ugotuj ziemniaki i mrożoną fasolkę szparagową, dodaj odrobinę masła.'
+      'Obierz ziemniaki, pokrój w równą kostkę (ok. 3 cm), zalej wodą tak, aby je przykryła, dodaj 5 g soli i gotuj pod przykryciem ok. 18–20 minut do miękkości (sprawdź widelcem).',
+      'W dużej misce połącz mięso mielone z kurczaka, jajko (przy gotowaniu na 3 dni wchodzi równo 1 całe jajko), płatki owsiane oraz przyprawy (na każdą 1 porcję: 2 g soli, 1,5 g słodkiej papryki, 1 g czosnku granulowanego, 0,5 g pieprzu). Wyrabiaj dłonią przez ok. 2 minuty, aż masa będzie zwarta.',
+      'Zwilż dłonie zimną wodą i uformuj równe, lekko spłaszczone kotleciki (po 2–3 sztuki na każdy dzień, np. 6 lub 9 sztuk na 3 dni — dzięki temu łatwo podzielisz porcje bez ważenia).',
+      'Piecz kotlety w air fryerze w 185°C przez 14–16 minut (obróć na drugą stronę po 8 minutach) albo w piekarniku na papierze do pieczenia (200°C z termoobiegiem, 20 minut).',
+      'W osobnym garnku zagotuj osoloną wodę (ok. 3 g soli) i wrzuć mrożoną fasolkę szparagową. Gotuj 6–8 minut do miękkości, odcedź i wymieszaj z odważonym masłem (albo dodaj masło do gorących, odcedzonych ziemniaków).',
+      'Porcjowanie: rozłóż kotleciki po równo do pudełek, dołóż równą część ziemniaków i fasolki. Przechowuj w lodówce do 3 dni, odgrzewaj w mikrofali ok. 3 minuty.'
     ],
     notes: 'Świetne na 3 dni — 1 paczka mięsa mielonego (ok. 500g) + 1 jajko + 1 paczka mrożonej fasolki.'
   },
@@ -1158,10 +1232,13 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_olive_oil', grams: 5, unitLabel: '1 łyżeczka' }
     ],
     steps: [
-      'Ugotuj makaron, zachowaj pół szklanki wody z gotowania.',
-      'Podsmaż mięso mielone z pokrojoną papryką, dodaj słodką paprykę, zioła prowansalskie i czosnek granulowany.',
-      'Dodaj kukurydzę, koncentrat pomidorowy i trochę wody z makaronu. Wymieszaj z makaronem i posyp serem żółtym.'
-    ]
+      'Zagotuj osoloną wodę i ugotuj odważony makaron al dente (1 minutę krócej niż na opakowaniu). Przed odcedzeniem zachowaj w kubku ok. 80 ml wody z gotowania na każdą 1 porcję.',
+      'Pokrój świeżą paprykę w kostkę 1 cm, odsącz kukurydzę na sitku, a ser żółty zetrzyj na grubych oczkach (lub porwij na małe kawałki).',
+      'Rozgrzej dużą, głęboką patelnię z olejem na średnio-dużym ogniu. Wrzuć mięso mielone wieprzowe, rozdrabniaj łopatką i smaż 5–6 minut, aż całkowicie straci różowy kolor.',
+      'Dorzuć pokrojoną paprykę oraz przyprawy (na 1 porcję: 2 g soli, 2 g słodkiej papryki, 1 g ziół prowansalskich, 1 g czosnku granulowanego, 0,5 g pieprzu). Smaż 3 minuty.',
+      'Dodaj kukurydzę, koncentrat pomidorowy oraz zachowaną wodę z makaronu. Wymieszaj dokładnie i duś 3–4 minuty, aż sos ładnie zgęstnieje.',
+      'Wsyp ugotowany makaron na patelnię, wymieszaj z sosem i podziel na równą liczbę porcji (pudełek). Starty ser żółty posypuj na wierzch na gorąco (albo dopiero przed odgrzaniem w mikrofali — 2,5–3 min w 700 W).'
+    ],
   },
   {
     id: 'r_v2_o08',
@@ -1185,10 +1262,13 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_olive_oil', grams: 8, unitLabel: '1,5 łyżeczki' }
     ],
     steps: [
-      'Ugotuj ryż. Kurczaka pokrój w kostkę, marchewkę w cienkie półplasterki.',
-      'Podsmaż kurczaka i marchewkę na oleju z łagodną przyprawą curry i solą.',
-      'Dorzuć mrożony szpinak i odrobinę wody, duś 5 minut. Zdejmij z ognia, wmieszaj jogurt naturalny i podaj z ryżem.'
-    ]
+      'Przepłucz odważony ryż na sitku, przełóż do garnka, zalej wodą (ok. 200 ml na 100 g ryżu), posól (2 g soli) i gotuj pod przykryciem na małym ogniu ok. 12–14 minut.',
+      'Pierś z kurczaka pokrój w kostkę ok. 2 cm. Marchewkę obierz i pokrój w bardzo cienkie półplasterki (ok. 2–3 mm, żeby szybko zmiękła).',
+      'Rozgrzej głęboką patelnię z olejem na średnio-dużym ogniu. Wrzuć kurczaka i marchewkę, dopraw (na 1 porcję: 3 g łagodnej przyprawy curry, 2 g soli, 0,5 g pieprzu i opcjonalnie 1 g czosnku granulowanego). Smaż 5–6 minut, często mieszając.',
+      'Dorzuć mrożony szpinak i wlej ok. 60 ml wody na każdą 1 porcję. Przykryj pokrywką i duś na średnim ogniu 6–7 minut, mieszając co chwilę, aż szpinak całkowicie się rozmrozi, a marchewka zmięknie.',
+      'Zdejmij patelnię z ognia, odczekaj 1 minutę (żeby sos lekko przestygł i jogurt się nie zwarzył), a następnie wmieszaj dokładnie odważony jogurt naturalny.',
+      'Podziel ryż i sos curry równo na planowaną liczbę porcji (pudełek). Przechowuj w lodówce do 3 dni. Odgrzewaj w mikrofali 2,5–3 min (700 W), mieszając w połowie.'
+    ],
   },
   {
     id: 'r_v2_o09',
@@ -1214,10 +1294,12 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_olive_oil', grams: 5, unitLabel: '1 łyżeczka' }
     ],
     steps: [
-      'Pokrój kurczaka w paski, wymieszaj z olejem i przyprawą gyros. Piecz 12 min w air fryerze (190°C) lub usmaż na patelni.',
-      'Wymieszaj jogurt z majonezem i czosnkiem granulowanym na szybki sos czosnkowy.',
-      'Nałóż na tortille kapustę pekińską, ogórka, kukurydzę, ciepłego kurczaka i sos. Zwiń jak kebaba.'
-    ]
+      'Pierś z kurczaka pokrój w cienkie paski (ok. 1,5 cm). Przełóż do miski, dodaj olej oraz przyprawy (na 1 porcję: 3 g przyprawy gyros/kebab, 1,5 g soli, 0,5 g pieprzu) i dokładnie wymieszaj.',
+      'Upiecz kurczaka w air fryerze rozgrzanym do 190°C przez 12 minut (potrząśnij koszem po 6 minutach) lub usmaż na rozgrzanej patelni przez 7–8 minut, aż mięso będzie dobrze ścięte i rumiane.',
+      'W miseczce przygotuj sos czosnkowy: wymieszaj jogurt naturalny z majonezem lekkim, 1,5 g czosnku granulowanego, 0,5 g soli i 0,5 g pieprzu.',
+      'Poszatkuj kapustę pekińską w cienkie paski, pokrój świeżego ogórka w półplasterki, a kukurydzę odsącz z zalewy.',
+      'Składanie (przy gotowaniu na kilka dni upiecz od razu całe mięso, ale wrapy zwijaj codziennie na świeżo, żeby tortilla nie rozmokła!): podgrzej tortille 15 sekund w mikrofali lub na suchej patelni, posmaruj sosem, ułóż warzywa i ciepłego kurczaka, po czym ciasno zwiń jak kebaba.'
+    ],
   },
   {
     id: 'r_v2_o10',
@@ -1241,10 +1323,13 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_yogurt_natural', grams: 30, unitLabel: '1 łyżka' }
     ],
     steps: [
-      'Ziemniaki pokrój w ćwiartki, skrop połową oleju i piecz w air fryerze (195°C) ok. 10 minut.',
-      'Filet z mintaja oprósz solą, pieprzem, ziołami i resztą oleju, dorzuć do air fryera na kolejne 10–12 minut (albo piecz wszystko razem w piekarniku 200°C przez 22 min).',
-      'Zetrzyj marchewkę i jabłko, wymieszaj z łyżką jogurtu na szybką surówkę.'
-    ]
+      'Rozmroź wcześniej filety z mintaja (w lodówce przez noc lub 15 min w zimnej wodzie w woreczku), a następnie bardzo dokładnie odciśnij nadmiar wody w ręcznik papierowy — dzięki temu ryba się upiecze, a nie ugotuje.',
+      'Ziemniaki obierz (lub dobrze wyszoruj), pokrój w równe ćwiartki/łódeczki, wymieszaj w misce z połową oleju i 2 g soli (na porcję). Włóż do air fryera na 195°C na pierwsze 10 minut (w piekarniku 200°C termoobieg na 12 min).',
+      'W tym czasie natrzyj filety z mintaja pozostałą połową oleju i dopraw (na 1 porcję: 2 g soli, 1 g ziół prowansalskich lub suszonego koperku, 0,5 g czosnku granulowanego, 0,5 g pieprzu i opcjonalnie kilka kropel soku z cytryny).',
+      'Po 10 minutach przemieszaj ziemniaki i ułóż na nich (lub obok) doprawioną rybę. Piecz razem kolejne 10–12 minut w 190°C, aż mięso ryby łatwo będzie się dzielić widelcem na białe płatki.',
+      'Surówka: obierz marchewkę i umyj jabłko (usuń gniazdo nasienne), zetrzyj oba składniki na grubych oczkach tarki i wymieszaj z odważonym jogurtem naturalnym (możesz dodać szczyptę soli i 1 g erytrytolu).',
+      'Porcjowanie: podziel rybę i ziemniaki równo na 2 dni. Surówkę najlepiej trzymać w osobnym pojemniku i dokładać na zimno. Odgrzewanie: 2,5 min w mikrofali lub 4 min w air fryerze (180°C).'
+    ],
   },
 
   // =========================================================================
@@ -1270,9 +1355,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_ketchup', grams: 20, unitLabel: '1 łyżka' }
     ],
     steps: [
-      'Na połowie tortilli ułóż szynkę, pokrojoną paprykę, kukurydzę i mozzarellę, złóż na pół.',
-      'Podpiecz 4–5 minut w air fryerze (180°C) lub po 2 minuty z każdej strony na suchej patelni.',
-      'Przekrój na trójkąty i zjedz z łagodnym ketchupem.'
+      'Pokrój szynkę w paski lub kostkę ok. 1 cm, paprykę w drobną kostkę (ok. 0,5 cm), a kukurydzę odsącz dokładnie na sitku i odważ.',
+      'Rozłóż placek tortilli na płasko. Na jednej połowie rozsyp najpierw połowę tartej mozzarelli (zadziała jak klej), następnie ułóż szynkę, paprykę, kukurydzę i przykryj drugą połową mozzarelli. Oprósz 1 g ziół prowansalskich lub słodkiej papryki.',
+      'Złóż pustą połowę tortilli na farsz (w półksiężyc) i delikatnie dociśnij dłonią.',
+      'Air fryer: piecz w 180°C przez 5 minut (możesz przycisnąć kratką, żeby wierzch się nie otworzył). Patelnia: smaż na suchej patelni na średnim ogniu po 2–2,5 min z każdej strony, dociskając łopatką, aż tortilla będzie chrupiąca, a ser ciągnący.',
+      'Przełóż na deskę, odczekaj 1 minutę, przekrój ostrym nożem na 3 trójkąty i podawaj z odważonym ketchupem.'
     ]
   },
   {
@@ -1297,8 +1384,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_rye_bread', grams: 70, unitLabel: '2 kromki' }
     ],
     steps: [
-      'Wrzuć do miski poszatkowaną kapustę pekińską, pokrojonego ogórka, odsączonego tuńczyka, kukurydzę i czerwoną fasolę.',
-      'Wymieszaj z jogurtem, majonezem, solą i pieprzem. Zjedz z chlebem żytnim.'
+      'Dokładnie odsącz tuńczyka z sosu własnego (odciśnij go w puszce pokrywką), a kukurydzę i czerwoną fasolę przepłucz na sitku zimną wodą i osącz.',
+      'Poszatkuj kapustę pekińską w cienkie paski, a świeżego ogórka pokrój w kostkę ok. 1 cm. Przełóż wszystkie warzywa i tuńczyka do dużej miski.',
+      'W małym kubeczku wymieszaj odważony jogurt naturalny z majonezem lekkim, 1,5 g soli, 0,5 g czarnego pieprzu i opcjonalnie 1 g czosnku granulowanego lub suszonego koperku.',
+      'Polej sałatkę sosem i dokładnie wymieszaj, rozdrabniając większe kawałki tuńczyka widelcem.',
+      'Podawaj z odważonym chlebem żytnim (możesz go krótko podpiec w tosterze lub air fryerze przez 2 minuty w 180°C, żeby był chrupiący).'
     ],
     notes: 'Idealna kolacja „zero-waste” na zużycie reszty puszki kukurydzy i fasoli.'
   },
@@ -1322,8 +1412,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_cucumber_fresh', grams: 100, unitLabel: 'kawałek' }
     ],
     steps: [
-      'Posmaruj kromki cienko ketchupem, połóż szynkę, cienkie plastry pieczarek i mozzarellę.',
-      'Zapiekaj 6 minut w air fryerze (180°C) lub piekarniku (200°C). Podawaj ze świeżym ogórkiem.'
+      'Umyj i osusz pieczarki, pokrój je w bardzo cienkie plasterki (ok. 2 mm — wtedy dobrze się upieką w krótkim czasie). Szynkę pokrój na mniejsze kawałki dopasowane do wielkości kromek.',
+      'Rozłóż kromki chleba tostowego na desce i posmaruj każdą równą warstwą odważonego ketchupu. Oprósz 1 g suszonego oregano.',
+      'Ułóż na kromkach szynkę, cienkie plastry pieczarek (lekko posól — ok. 0,5 g soli) i na wierzchu równomiernie rozsyp tartą mozzarellę.',
+      'Zapiekaj w air fryerze rozgrzanym do 180°C przez 6–7 minut (lub w piekarniku 200°C przez 9–10 min), aż brzegi chleba będą chrupiące, a ser całkowicie roztopiony i lekko zrumieniony.',
+      'W trakcie pieczenia pokrój świeżego ogórka w plastry i podawaj obok gorących tostów.'
     ]
   },
   {
@@ -1347,8 +1440,10 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_bell_pepper', grams: 80, unitLabel: '1/2 szt.' }
     ],
     steps: [
-      'Ugotowane na twardo jajka rozgnieć widelcem razem z twarogiem, jogurtem, majonezem i szczypiorkiem.',
-      'Dopraw solą i pieprzem, jedz z chlebem żytnim i pokrojoną papryką.'
+      'Jeśli nie masz ugotowanych jajek: ugotuj je na twardo (8 minut od momentu zagotowania wody), zalej zimną wodą na 2 minuty i obierz ze skorupek.',
+      'Przełóż jajka i odważony twaróg do miski. Rozgnieć całość dokładnie widelcem (ok. 1 minuta), aż nie będzie dużych kawałków białka ani grudek sera.',
+      'Dodaj odważony jogurt naturalny, majonez lekki, drobno posiekany szczypiorek, 1,5 g soli oraz 0,5 g czarnego pieprzu. Wymieszaj na kremową, jednolitą pastę.',
+      'Umyj paprykę, usuń gniazdo nasienne i pokrój ją w paski. Posmaruj przygotowaną pastą odważone kromki chleba żytniego i podawaj z chrupiącą papryką.'
     ]
   },
   {
@@ -1373,9 +1468,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_kaiser_roll', grams: 65, unitLabel: '1 bułka' }
     ],
     steps: [
-      'Kurczaka w kostce z przyprawą gyros upiecz 10 min w air fryerze (albo wykorzystaj gotowego z obiadu).',
-      'Wrzuć do miski kapustę pekińską, ogórka, kukurydzę i kurczaka, polej jogurtem wymieszanym z majonezem i ketchupem.',
-      'Zjedz z chrupiącą bułką.'
+      'Pierś z kurczaka pokrój w drobną kostkę (ok. 1,5 cm), przełóż do miski i wymieszaj z 3 g przyprawy gyros, 1 g soli i ewentualnie 2–3 g wody (żeby przyprawa się przykleiła). Jeśli masz gotowego kurczaka z obiadu, po prostu odważ go i pokrój.',
+      'Upiecz kurczaka w air fryerze w 190°C przez 10–11 minut (potrząsając koszem w połowie) lub usmaż na suchej, nieprzywierającej patelni przez 6–7 minut.',
+      'W tym czasie poszatkuj kapustę pekińską w paski, pokrój ogórka w kostkę ok. 1 cm i odsącz kukurydzę na sitku. Wrzuć warzywa do dużej miski.',
+      'W kubeczku wymieszaj odważony jogurt naturalny, majonez lekki i ketchup z 1 g czosnku granulowanego i 0,5 g soli, tworząc sos tysiąca wysp / gyros.',
+      'Do warzyw dodaj ciepłego lub przestudzonego kurczaka, polej sosem, wymieszaj (albo ułóż warstwowo) i zjedz z odważoną chrupiącą bułką.'
     ]
   },
   {
@@ -1399,8 +1496,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_ketchup', grams: 15, unitLabel: '1 łyżka' }
     ],
     steps: [
-      'Na tortilli rozłóż szynkę, odsączoną fasolę, kukurydzę, ser żółty i ketchup.',
-      'Zwiń w burrito i podgrzej 1 minutę w mikrofali albo 4 minuty w air fryerze (180°C), na koniec dorzuć sałatę.'
+      'Odsącz czerwoną fasolę oraz kukurydzę na sitku i odważ potrzebne porcje. Szynkę pokrój w paski, a sałatę umyj, osusz i porwij na mniejsze kawałki.',
+      'Rozłóż placek tortilli na płasko. Na środku rozprowadź odważony ketchup, a następnie ułóż warstwowo szynkę, czerwoną fasolę, kukurydzę i ser żółty. Oprósz 1 g słodkiej lub wędzonej papryki oraz 0,5 g soli.',
+      'Złóż najpierw dwa przeciwległe boki tortilli do środka (na ok. 3 cm), a potem ciasno zwiń całość w szczelne burrito.',
+      'Podgrzej burrito w air fryerze (180°C przez 4–5 minut — tortilla będzie chrupiąca) albo na suchej patelni (po 2 min z każdej strony) lub w mikrofali (60 sekund, 700 W), aż ser w środku się rozpuści.',
+      'Świeżą sałatę zjedz obok jako chrupiący dodatek (albo wsuń do środka tuż przed jedzeniem, żeby nie zwiędła od ciepła).'
     ]
   },
   {
@@ -1423,8 +1523,10 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_rice_cakes', grams: 30, unitLabel: '3 wafle' }
     ],
     steps: [
-      'Rozgnieć twaróg z jogurtem naturalnym i erytrytolem na gładki krem.',
-      'Dodaj pokrojonego banana i masło orzechowe, zagryzaj waflami ryżowymi.'
+      'Odważ twaróg do miski i dodaj odważony jogurt naturalny oraz erytrytol (opcjonalnie 1 g cynamonu lub 2–3 krople aromatu waniliowego).',
+      'Rozgniataj dokładnie widelcem (lub zblenduj przez 20 sekund), aż masa będzie gładka i kremowa. Jeśli twaróg jest bardzo suchy, dolej 15–20 ml wody lub mleka.',
+      'Obierz banana, pokrój go w plasterki (ok. 0,5 cm) i ułóż na wierzchu kremu twarogowego.',
+      'Polej całość odważonym masłem orzechowym i jedz na przemian z chrupiącymi waflami ryżowymi (możesz też pokruszyć wafle bezpośrednio do miski).'
     ]
   },
   {
@@ -1447,9 +1549,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_ketchup', grams: 15, unitLabel: '1 łyżka' }
     ],
     steps: [
-      'Przekrój parówki wzdłuż i lekko podsmaż na patelni z odrobiną masła.',
-      'Obok wbij 2 jajka, dopraw solą i smaż pod przykrywką 3 minuty.',
-      'Podawaj z bułką, ketchupem i świeżym ogórkiem.'
+      'Zdejmij osłonki z parówek i przekrój każdą wzdłuż na pół. Świeżego ogórka umyj i pokrój w plastry.',
+      'Rozgrzej patelnię na średnim ogniu i rozpuść na niej odważone masło. Połóż parówki przekrojoną stroną do dołu i podsmażaj przez ok. 2 minuty, aż lekko się zarumienią.',
+      'Przesuń parówki na jedną połowę patelni i zmniejsz ogień na mały. Na wolnej części wbij jajka (starając się nie uszkodzić żółtek), posyp 1 g soli i 0,5 g czarnego pieprzu.',
+      'Przykryj patelnię pokrywką i smaż przez 3–4 minuty — białko ładnie się zetnie, a żółtko pozostanie płynne (jeśli wolisz ścięte żółtko, smaż 1,5 min dłużej).',
+      'Przełóż jajka i parówki na talerz, podawaj z odważoną bułką, ketchupem oraz pokrojonym ogórkiem.'
     ]
   },
   {
@@ -1472,9 +1576,10 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_erythritol', grams: 10, unitLabel: '2 łyżeczki' }
     ],
     steps: [
-      'Owoce mrożone wrzuć na 30–40 sekund do mikrofali, żeby lekko puściły sok.',
-      'Wymieszaj skyr z odżywką WPC, erytrytolem i płatkami owsianymi.',
-      'Na wierzch wyłóż owoce i posyp orzeszkami ziemnymi.'
+      'Odważ mrożone owoce do małej miseczki i podgrzej je w mikrofali przez 40–50 sekund (moc 700 W), aż lekko zmiękną i puszczą sok (możesz też rozmrozić je wcześniej w lodówce).',
+      'W większej misce wymieszaj dokładnie odważony skyr naturalny z odżywką białkową WPC oraz erytrytolem — mieszaj ok. 30 sekund, aż uzyskasz gładki, gęsty krem.',
+      'Wsyp do kremu odważone płatki owsiane (błyskawiczne lub górskie) i dokładnie wymieszaj (jeśli lubisz bardziej miękkie płatki, odstaw miskę na 5–10 minut).',
+      'Na wierzch wyłóż ciepłe owoce wraz z sokiem i posyp całość odważonymi, lekko posiekanymi orzeszkami ziemnymi.'
     ]
   },
 
@@ -1498,7 +1603,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_biscuits', grams: 30, unitLabel: '4-5 szt.' },
       { productId: 'p_erythritol', grams: 5, unitLabel: '1 łyżeczka' }
     ],
-    steps: ['Wymieszaj skyr z erytrytolem, dorzuć pokrojonego banana i pokruszone herbatniki.']
+    steps: [
+      'Odważ skyr naturalny do miski, dosyp odważony erytrytol (opcjonalnie 0,5 g cynamonu) i dokładnie wymieszaj łyżką.',
+      'Obierz banana, odważ potrzebną porcję i pokrój w plasterki (ok. 0,5 cm).',
+      'Ułóż banana na skyrze, a tuż przed jedzeniem pokrusz na wierzch odważone herbatniki, żeby pozostały chrupiące.'
+    ]
   },
   {
     id: 'r_v2_p02',
@@ -1517,7 +1626,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_banana', grams: 100, unitLabel: '1 średni' },
       { productId: 'p_peanut_butter', grams: 10, unitLabel: '1 mała łyżeczka' }
     ],
-    steps: ['Zblenduj wszystko razem albo wymieszaj mleko z WPC w szejkerze i zagryź bananem.']
+    steps: [
+      'Wlej odważone mleko do kielicha blendera (lub szejkera). Wsyp odważoną odżywkę białkową WPC.',
+      'Obierz banana, odważ i połam na 3–4 kawałki, a następnie wrzuć do blendera razem z odważonym masłem orzechowym.',
+      'Blenduj przez 25–30 sekund na gładki, kremowy koktajl. Jeśli używasz szejkera bez blendera: wstrząśnij samo mleko z WPC przez 15 sekund, a banana i masło orzechowe zjedz obok.'
+    ]
   },
   {
     id: 'r_v2_p03',
@@ -1536,7 +1649,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_apple', grams: 140, unitLabel: '1 szt.' },
       { productId: 'p_skyr', grams: 150, unitLabel: '1/3 dużego kubka' }
     ],
-    steps: ['Posmaruj wafle masłem orzechowym, zjedz razem ze skyrem i jabłkiem.']
+    steps: [
+      'Umyj jabłko, wytnij gniazdo nasienne i pokrój w cienkie półplasterki lub ósemki.',
+      'Odważ wafle ryżowe i równomiernie posmaruj je odważonym masłem orzechowym (możesz oprószyć 0,5 g cynamonu).',
+      'Przełóż odważony skyr do miseczki (opcjonalnie dosłodź 5 g erytrytolu) i zjedz wszystko razem jako chrupiącą przekąskę.'
+    ]
   },
   {
     id: 'r_v2_p04',
@@ -1556,7 +1673,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_cucumber_fresh', grams: 80, unitLabel: 'kawałek' },
       { productId: 'p_ketchup', grams: 15, unitLabel: '1 łyżka' }
     ],
-    steps: ['Posmaruj tortillę ketchupem, ułóż szynkę, ser i ogórka, zwiń w rulon.']
+    steps: [
+      'Umyj świeżego ogórka i pokrój go w długie, cienkie słupki (łatwo się wtedy zwija).',
+      'Rozłóż placek tortilli na płasko, posmaruj równą warstwą odważonego ketchupu (zostaw ok. 2 cm wolnego brzegu).',
+      'Ułóż plastry szynki, ser żółty oraz słupki ogórka wzdłuż dolnej części placka, złóż boki do środka i ciasno zwiń w rulon. Przekrój na pół.'
+    ]
   },
   {
     id: 'r_v2_p05',
@@ -1576,7 +1697,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_cucumber_fresh', grams: 100, unitLabel: 'kawałek' },
       { productId: 'p_rice_cakes', grams: 30, unitLabel: '3 wafle' }
     ],
-    steps: ['Wymieszaj twaróg z jogurtem, szczypiorkiem i solą. Zjedz z waflami i ogórkiem.']
+    steps: [
+      'Odważ twaróg do miski, dodaj odważony jogurt naturalny i dokładnie rozgnieć widelcem na jednolitą pastę.',
+      'Posiekaj drobno szczypiorek, dodaj do twarogu razem z 1 g soli oraz 0,5 g czarnego pieprzu i wymieszaj.',
+      'Umyj i pokrój ogórka w plasterki. Nakładaj pastę na odważone wafle ryżowe tuż przed zjedzeniem, zagryzając ogórkiem.'
+    ]
   },
   {
     id: 'r_v2_p06',
@@ -1596,7 +1721,11 @@ export const SEED_RECIPES: Recipe[] = [
       { productId: 'p_peanuts', grams: 15, unitLabel: 'mała garstka' },
       { productId: 'p_erythritol', grams: 5, unitLabel: '1 łyżeczka' }
     ],
-    steps: ['Wymieszaj skyr z WPC i erytrytolem, dorzuć pokrojone jabłko i orzeszki ziemne.']
+    steps: [
+      'Odważ skyr naturalny do miski, wsyp odżywkę białkową WPC oraz erytrytol i mieszaj dokładnie przez ok. 30 sekund do uzyskania gładkiego kremu bez grudek.',
+      'Umyj jabłko, usuń gniazdo nasienne i pokrój w drobną kostkę ok. 1 cm.',
+      'Wsyp jabłko do miski ze skyrem i posyp z wierzchu odważonymi orzeszkami ziemnymi.'
+    ]
   },
 
   // =========================================================================
@@ -1615,7 +1744,10 @@ export const SEED_RECIPES: Recipe[] = [
     image:
       'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=400&q=80',
     ingredients: [{ productId: 'p_wafer_bar', grams: 36, unitLabel: '1 wafelek' }],
-    steps: ['Chrupiący wafelek wliczony w wieczorny bilans kaloryczny.']
+    steps: [
+      'Odważ 1 standardowy wafelek (ok. 36 g — Princessa, Grześki lub odpowiednik z dyskontu) zgodnie z tabelą składników.',
+      'Zjedz spokojnie po kolacji lub do herbaty — kalorie są już wliczone w dzienny bilans dzięki mniejszej kolacji.'
+    ]
   },
   {
     id: 'r_v2_n02',
@@ -1630,7 +1762,10 @@ export const SEED_RECIPES: Recipe[] = [
     image:
       'https://images.unsplash.com/photo-1622484212850-eb596d769edc?auto=format&fit=crop&w=400&q=80',
     ingredients: [{ productId: 'p_pawelek_bar', grams: 45, unitLabel: '1 batonik' }],
-    steps: ['Klasyczny batonik do wieczornej herbaty lub filmu.']
+    steps: [
+      'Odważ 1 batonik czekoladowy (ok. 45 g, np. Pawełek lub inny klasyczny batonik) zgodnie z tabelą składników.',
+      'Zjedz spokojnie jako wieczorną niespodziankę — całość jest wliczona w bilans dnia.'
+    ]
   },
   {
     id: 'r_v2_n03',
@@ -1645,7 +1780,10 @@ export const SEED_RECIPES: Recipe[] = [
     image:
       'https://images.unsplash.com/photo-1549007994-cb92caebd54b?auto=format&fit=crop&w=400&q=80',
     ingredients: [{ productId: 'p_ptasie_mleczko', grams: 50, unitLabel: '4 kostki' }],
-    steps: ['Odmierz 4 kostki na talerzyk — łatwo trzymać porcję i bilans.']
+    steps: [
+      'Odważ na wadze ok. 50 g ptasiego mleczka (zwykle 4 pełne kostki) i przełóż na mały talerzyk, a resztę pudełka od razu schowaj do szafki.',
+      'Zjedz spokojnie po kolacji — porcja jest dokładnie wliczona w dzienny bilans.'
+    ]
   },
   {
     id: 'r_v2_n04',
@@ -1660,7 +1798,10 @@ export const SEED_RECIPES: Recipe[] = [
     image:
       'https://images.unsplash.com/photo-1582058091505-f87a2e55a40f?auto=format&fit=crop&w=400&q=80',
     ingredients: [{ productId: 'p_gummies', grams: 55, unitLabel: '1 garść (55g)' }],
-    steps: ['Odsyp ok. 55g żelków do miseczki — praktycznie zero tłuszczu.']
+    steps: [
+      'Odważ na wadze 55 g żelków owocowych do małej miseczki, a resztę paczki od razu zamknij i odłóż.',
+      'Praktycznie zero tłuszczu — idealna słodka przekąska wliczona w wieczorne makro.'
+    ]
   },
   {
     id: 'r_v2_n05',
@@ -1675,7 +1816,10 @@ export const SEED_RECIPES: Recipe[] = [
     image:
       'https://images.unsplash.com/photo-1548907040-4baa42d10919?auto=format&fit=crop&w=400&q=80',
     ingredients: [{ productId: 'p_fudge', grams: 52, unitLabel: '4 szt.' }],
-    steps: ['4 klasyczne krówki — idealnie odmierzone w bilansie.']
+    steps: [
+      'Odważ ok. 52 g krówek mlecznych (zazwyczaj 4 sztuki) na talerzyk i schowaj resztę opakowania.',
+      'Zjedz spokojnie do herbaty lub kawy zbożowej — porcja mieści się w dziennym bilansie.'
+    ]
   },
   {
     id: 'r_v2_n06',
@@ -1690,7 +1834,10 @@ export const SEED_RECIPES: Recipe[] = [
     image:
       'https://images.unsplash.com/photo-1499636136210-6f4ee915583e?auto=format&fit=crop&w=400&q=80',
     ingredients: [{ productId: 'p_biscuits', grams: 50, unitLabel: 'ok. 7-8 szt.' }],
-    steps: ['Porcja herbatników lub biszkoptów do ciepłej herbaty.']
+    steps: [
+      'Odważ 50 g herbatników lub biszkoptów (ok. 7–8 sztuk) na talerzyk i odłóż resztę paczki.',
+      'Podawaj do ciepłej herbaty lub kawy jako zaplanowaną wieczorną niespodziankę.'
+    ]
   },
   {
     id: 'r_v2_n07',
@@ -1705,7 +1852,10 @@ export const SEED_RECIPES: Recipe[] = [
     image:
       'https://images.unsplash.com/photo-1511381939415-e44015466834?auto=format&fit=crop&w=400&q=80',
     ingredients: [{ productId: 'p_chocolate', grams: 35, unitLabel: '5 kostek' }],
-    steps: ['5 kostek ulubionej czekolady w ramach wieczornej niespodzianki.']
+    steps: [
+      'Odłam i odważ 35 g ulubionej czekolady mlecznej lub gorzkiej (zwykle 5–6 kostek) i schowaj resztę tabliczki.',
+      'Zjedz powoli po kolacji — dokładnie wliczone w dzienny bilans.'
+    ]
   },
   {
     id: 'r_v2_n08',
@@ -1720,7 +1870,10 @@ export const SEED_RECIPES: Recipe[] = [
     image:
       'https://images.unsplash.com/photo-1501443762994-82bd5dace89a?auto=format&fit=crop&w=400&q=80',
     ingredients: [{ productId: 'p_icecream_classic', grams: 90, unitLabel: '1 porcja' }],
-    steps: ['Porcja lodów na patyku lub z kubeczka wliczona w bilans dnia.']
+    steps: [
+      'Odważ porcję 90 g lodów w kubeczku lub weź 1 klasycznego loda na patyku o podobnej gramaturze (sprawdź masę na opakowaniu).',
+      'Zjedz jako zaplanowaną wieczorną niespodziankę — całość jest uwzględniona w bilansie dnia.'
+    ]
   }
 ];
 

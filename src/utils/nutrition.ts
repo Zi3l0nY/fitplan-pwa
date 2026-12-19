@@ -103,6 +103,218 @@ export function isRecipeMacroIncomplete(recipe: Recipe, productsMap: Map<string,
   return m.kcal <= 0;
 }
 
+export interface ResolvedBatchIngredient {
+  productId: string;
+  product?: Product;
+  unitLabel?: string;
+  perDayGrams: number;
+  batchGrams: number;
+  rawBatchGrams: number;
+  snappedToPack: boolean;
+  packCount?: number;
+  packName?: string;
+}
+
+/**
+ * Computes per-day and total-batch ingredient grams for a recipe.
+ * When `snapToPacks` is enabled and `batchDays > 1` (or even 1 day for whole-pack items),
+ * ingredients with `packGrams` are rounded to nearest whole store packages (within ±30%)
+ * so you don't end up with awkward leftover fractions like 188g of frozen veggies.
+ */
+const DISCRETE_KITCHEN_UNITS = new Set(['szt.', 'kromka', 'placek', 'plaster']);
+
+/**
+ * Resolves recipe ingredients for a given daily multiplier and batch duration.
+ * When `snapToPacks` is enabled:
+ * - On multi-day batch meals (`batchDays > 1`), packaged ingredients (`packGrams`) are
+ *   snapped to nearest whole store packages (eliminating awkward leftover fractions like 662 g of 500 g meat).
+ * - On scaled meals (`servings !== 1`), discrete countable items (eggs, rolls, tortillas, slices)
+ *   are rounded to whole pieces so you never get "12,4 eggs", "2,7 rolls" or "1,5 tortilla".
+ */
+export function resolveRecipeBatchIngredients(
+  recipe: Recipe,
+  productsMap: Map<string, Product>,
+  servings: number,
+  batchDays = 1,
+  snapToPacks = true
+): ResolvedBatchIngredient[] {
+  const safeServings = servings > 0 ? servings : 1;
+  const safeDays = Math.max(1, Math.round(batchDays));
+
+  return recipe.ingredients.map((ing) => {
+    const product = productsMap.get(ing.productId);
+    const rawPerDay = ing.grams * safeServings;
+    const rawBatch = rawPerDay * safeDays;
+
+    let batchGrams = round2(rawBatch);
+    let perDayGrams = round2(rawPerDay);
+    let snappedToPack = false;
+    let packCount: number | undefined;
+
+    if (product?.packGrams && product.packGrams > 0) {
+      const exactPacks = rawBatch / product.packGrams;
+      if (snapToPacks && safeDays > 1 && rawBatch >= product.packGrams * 0.65) {
+        const nearest = Math.max(1, Math.round(exactPacks));
+        const candidate = nearest * product.packGrams;
+        const relDiff = Math.abs(candidate - rawBatch) / rawBatch;
+        if (relDiff <= 0.38) {
+          batchGrams = round2(candidate);
+          perDayGrams = round2(candidate / safeDays);
+          packCount = nearest;
+          snappedToPack = Math.abs(candidate - rawBatch) >= 5;
+        }
+      } else if (Math.abs(exactPacks - Math.round(exactPacks)) < 0.04 && exactPacks >= 0.96) {
+        packCount = Math.round(exactPacks);
+      }
+    }
+
+    // Whole-piece rounding for discrete countable items (eggs, rolls, tortillas, slices)
+    if (
+      snapToPacks &&
+      !snappedToPack &&
+      Math.abs(safeServings - 1) > 0.01 &&
+      product?.defaultUnitName &&
+      product.defaultUnitGrams &&
+      product.defaultUnitGrams > 0 &&
+      product.defaultUnitGrams <= 120 &&
+      DISCRETE_KITCHEN_UNITS.has(product.defaultUnitName.trim().toLowerCase())
+    ) {
+      const wholePerDay = Math.max(1, Math.round(rawPerDay / product.defaultUnitGrams));
+      const snappedPerDay = round2(wholePerDay * product.defaultUnitGrams);
+      perDayGrams = snappedPerDay;
+      batchGrams = round2(snappedPerDay * safeDays);
+    }
+
+    return {
+      productId: ing.productId,
+      product,
+      unitLabel: ing.unitLabel,
+      perDayGrams,
+      batchGrams,
+      rawBatchGrams: round2(rawBatch),
+      snappedToPack,
+      packCount,
+      packName: product?.packName
+    };
+  });
+}
+
+export function calcBatchPerDayMacros(
+  recipe: Recipe,
+  productsMap: Map<string, Product>,
+  servings: number,
+  batchDays = 1,
+  snapToPacks = true
+): Macros {
+  if (recipe.manualMacros && recipe.ingredients.length === 0) {
+    const mult = servings > 0 ? servings : 1;
+    return {
+      kcal: round2(recipe.manualMacros.kcal * mult),
+      protein: round2(recipe.manualMacros.protein * mult),
+      fat: round2(recipe.manualMacros.fat * mult),
+      carbs: round2(recipe.manualMacros.carbs * mult)
+    };
+  }
+  const resolved = resolveRecipeBatchIngredients(
+    recipe,
+    productsMap,
+    servings,
+    batchDays,
+    snapToPacks
+  );
+  let kcal = 0;
+  let protein = 0;
+  let fat = 0;
+  let carbs = 0;
+  for (const item of resolved) {
+    if (!item.product) continue;
+    const m = calcProductMacros(item.product, item.perDayGrams);
+    kcal += m.kcal;
+    protein += m.protein;
+    fat += m.fat;
+    carbs += m.carbs;
+  }
+  if (recipe.manualMacros && kcal === 0) {
+    const mult = servings > 0 ? servings : 1;
+    return {
+      kcal: round2(recipe.manualMacros.kcal * mult),
+      protein: round2(recipe.manualMacros.protein * mult),
+      fat: round2(recipe.manualMacros.fat * mult),
+      carbs: round2(recipe.manualMacros.carbs * mult)
+    };
+  }
+  return {
+    kcal: round2(kcal),
+    protein: round2(protein),
+    fat: round2(fat),
+    carbs: round2(carbs)
+  };
+}
+
+export function isRecipeBatchCookable(recipe?: Recipe): boolean {
+  return Boolean(recipe && (recipe.defaultBatchDays ?? 1) > 1);
+}
+
+const PL_UNIT_FORMS: Record<string, [string, string, string, string]> = {
+  // [1, 2-4, 5+, fraction]
+  plaster: ['plaster', 'plastry', 'plastrów', 'plastra'],
+  kubeczek: ['kubeczek', 'kubeczki', 'kubeczków', 'kubeczka'],
+  garść: ['garść', 'garście', 'garści', 'garści'],
+  garstka: ['garstka', 'garstki', 'garstek', 'garstki'],
+  porcja: ['porcja', 'porcje', 'porcji', 'porcji'],
+  kromka: ['kromka', 'kromki', 'kromek', 'kromki'],
+  kulka: ['kulka', 'kulki', 'kulek', 'kulki'],
+  kostka: ['kostka', 'kostki', 'kostek', 'kostki'],
+  miarka: ['miarka', 'miarki', 'miarek', 'miarki'],
+  woreczek: ['woreczek', 'woreczki', 'woreczków', 'woreczka'],
+  szklanka: ['szklanka', 'szklanki', 'szklanek', 'szklanki'],
+  opakowanie: ['opakowanie', 'opakowania', 'opakowań', 'opakowania'],
+  placek: ['placek', 'placki', 'placków', 'placka'],
+  puszka: ['puszka', 'puszki', 'puszek', 'puszki'],
+  paczka: ['paczka', 'paczki', 'paczek', 'paczki'],
+  kubek: ['kubek', 'kubki', 'kubków', 'kubka'],
+  tacka: ['tacka', 'tacki', 'tacek', 'tacki'],
+  pęczek: ['pęczek', 'pęczki', 'pęczków', 'pęczka'],
+  główka: ['główka', 'główki', 'główek', 'główki'],
+  łyżka: ['łyżka', 'łyżki', 'łyżek', 'łyżki'],
+  łyżeczka: ['łyżeczka', 'łyżeczki', 'łyżeczek', 'łyżeczki']
+};
+
+export function pluralizePlUnit(amount: number, unit: string): string {
+  const u = unit.trim().toLowerCase();
+  if (u.endsWith('.')) return unit; // e.g. "szt."
+  const forms = PL_UNIT_FORMS[u];
+  if (!forms) return unit;
+  if (!Number.isInteger(amount)) return forms[3];
+  if (amount === 1) return forms[0];
+  const mod10 = amount % 10;
+  const mod100 = amount % 100;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return forms[1];
+  return forms[2];
+}
+
+export function formatScaledUnitHint(
+  product: Product | undefined,
+  grams: number,
+  fallbackUnitLabel?: string,
+  servings = 1
+): string | undefined {
+  if (servings === 1 && fallbackUnitLabel) return fallbackUnitLabel;
+  if (!product?.defaultUnitName || !product.defaultUnitGrams || product.defaultUnitGrams <= 0) {
+    return undefined;
+  }
+  const unitLower = product.defaultUnitName.trim().toLowerCase();
+  // Skip generic "porcja" or compound fractions like "1/2 paczki" when scaling
+  if (unitLower === 'porcja' || unitLower.includes('/') || unitLower.startsWith('pół')) {
+    return undefined;
+  }
+  const rawUnits = grams / product.defaultUnitGrams;
+  // Round to nearest 0.5 for clean kitchen readability (e.g. 6 kromek, 1,5 łyżki)
+  const rounded = Math.round(rawUnits * 2) / 2;
+  if (rounded < 0.5) return undefined;
+  return `${formatPlNumber(rounded, 1)} ${pluralizePlUnit(rounded, product.defaultUnitName)}`;
+}
+
 export function calcEntryMacros(
   entry: PlannedMealEntry,
   recipesMap: Map<string, Recipe>,
@@ -112,6 +324,14 @@ export function calcEntryMacros(
   if (entry.kind === 'recipe' && entry.recipeId) {
     const recipe = recipesMap.get(entry.recipeId);
     if (!recipe) return { kcal: 0, protein: 0, fat: 0, carbs: 0 };
+    const batchDays =
+      isRecipeBatchCookable(recipe) && entry.batchTotalDays && entry.batchTotalDays > 1
+        ? entry.batchTotalDays
+        : 1;
+    const snap = entry.snapToPacks !== false;
+    if (snap) {
+      return calcBatchPerDayMacros(recipe, productsMap, mult, batchDays, true);
+    }
     const base = calcRecipeMacros(recipe, productsMap);
     return {
       kcal: round2(base.kcal * mult),
@@ -134,6 +354,126 @@ export function calcEntryMacros(
     };
   }
   return { kcal: 0, protein: 0, fat: 0, carbs: 0 };
+}
+
+export interface FitMealInput {
+  recipe: Recipe;
+  batchDays?: number;
+  preferStable?: boolean;
+  fixedServings?: number;
+}
+
+/**
+ * Computes per-meal serving multipliers (in 0.05 steps, within [0.5, 2.0])
+ * so that the actual daily kcal (including snapToPacks and whole-piece rounding)
+ * stays as close as possible to `targetKcal` WITHOUT exceeding it.
+ */
+export function fitDayServingsToTarget(
+  meals: FitMealInput[],
+  productsMap: Map<string, Product>,
+  targetKcal: number,
+  extraKcal = 0
+): number[] {
+  if (meals.length === 0) return [];
+  const budgetKcal = Math.max(400, targetKcal - extraKcal);
+
+  const effectiveBatchDays = meals.map((m) =>
+    isRecipeBatchCookable(m.recipe) && m.batchDays && m.batchDays > 1 ? m.batchDays : 1
+  );
+
+  const mealKcalAt = (idx: number, s: number): number => {
+    const bd = effectiveBatchDays[idx];
+    return calcBatchPerDayMacros(meals[idx].recipe, productsMap, s, bd, true).kcal;
+  };
+
+  const STEP = 0.05;
+  const MIN_S = 0.5;
+  const MAX_S = 2.0;
+
+  const clampStep = (v: number) =>
+    Math.max(MIN_S, Math.min(MAX_S, Math.round(v * 20) / 20));
+
+  const fixedMask = meals.map((m) => typeof m.fixedServings === 'number' && m.fixedServings > 0);
+  const fixedKcal = meals.reduce(
+    (sum, m, idx) => (fixedMask[idx] ? sum + mealKcalAt(idx, m.fixedServings!) : sum),
+    0
+  );
+  const flexRawTotal = meals.reduce(
+    (sum, _, idx) => (!fixedMask[idx] ? sum + mealKcalAt(idx, 1) : sum),
+    0
+  );
+
+  const flexBudget = Math.max(200, budgetKcal - fixedKcal);
+  const rawRatio = flexRawTotal > 0 ? flexBudget / flexRawTotal : 1;
+  const startScale = Math.max(
+    MIN_S,
+    Math.min(MAX_S, Math.floor(rawRatio * 20 + 1e-9) / 20)
+  );
+  const servings = meals.map((m, idx) => (fixedMask[idx] ? m.fixedServings! : startScale));
+
+  const totalKcal = () =>
+    servings.reduce((sum, s, idx) => sum + mealKcalAt(idx, s), 0);
+
+  const isStable = (idx: number) =>
+    Boolean(meals[idx].preferStable || effectiveBatchDays[idx] > 1);
+
+  const adjustOrder = meals
+    .map((_, idx) => ({ idx, stable: isStable(idx), fixed: fixedMask[idx] }))
+    .filter((x) => !x.fixed)
+    .sort((a, b) => Number(a.stable) - Number(b.stable))
+    .map((x) => x.idx);
+
+  if (adjustOrder.length === 0) return servings;
+
+  // 1. If snapToPacks / whole-piece rounding pushed total above budgetKcal, step down until <= budgetKcal
+  for (let guard = 0; guard < 60 && totalKcal() > budgetKcal + 0.5; guard++) {
+    let stepped = false;
+    for (const idx of adjustOrder) {
+      if (servings[idx] <= MIN_S + 1e-9) continue;
+      const nextS = clampStep(servings[idx] - STEP);
+      if (mealKcalAt(idx, nextS) < mealKcalAt(idx, servings[idx])) {
+        servings[idx] = nextS;
+        stepped = true;
+        break;
+      }
+    }
+    if (!stepped) {
+      const anyIdx = adjustOrder.find((idx) => servings[idx] > MIN_S + 1e-9);
+      if (anyIdx === undefined) break;
+      servings[anyIdx] = clampStep(servings[anyIdx] - STEP);
+    }
+  }
+
+  // 2. Greedily bump meals by +0.05 while totalKcal stays <= budgetKcal
+  for (let guard = 0; guard < 60; guard++) {
+    const remaining = budgetKcal - totalKcal();
+    if (remaining < 10) break;
+
+    let bestIdx = -1;
+    let bestGain = -1;
+    const minFlexServ = Math.min(...adjustOrder.map((i) => servings[i]));
+
+    for (const passStable of [false, true]) {
+      for (const idx of adjustOrder) {
+        if (isStable(idx) !== passStable) continue;
+        if (servings[idx] >= MAX_S - 1e-9) continue;
+        if (servings[idx] - minFlexServ >= 0.15 - 1e-9) continue;
+
+        const nextS = clampStep(servings[idx] + STEP);
+        const gain = mealKcalAt(idx, nextS) - mealKcalAt(idx, servings[idx]);
+        if (gain > 0 && gain <= remaining + 0.5 && gain > bestGain) {
+          bestIdx = idx;
+          bestGain = gain;
+        }
+      }
+      if (bestIdx !== -1) break;
+    }
+
+    if (bestIdx === -1) break;
+    servings[bestIdx] = clampStep(servings[bestIdx] + STEP);
+  }
+
+  return servings;
 }
 
 export function sumMacros(list: Macros[]): Macros {
@@ -160,7 +500,13 @@ export function formatPrepLabel(
   batchDayIndex?: number,
   batchTotalDays?: number
 ): string {
-  if (batchTotalDays && batchTotalDays > 1 && batchDayIndex && batchDayIndex > 1) {
+  if (
+    isRecipeBatchCookable(recipe) &&
+    batchTotalDays &&
+    batchTotalDays > 1 &&
+    batchDayIndex &&
+    batchDayIndex > 1
+  ) {
     const reheat = recipe.reheatMinutes ?? 4;
     return `Odgrzanie i podanie · ok. ${reheat} min`;
   }

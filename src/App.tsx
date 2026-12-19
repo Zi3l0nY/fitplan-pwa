@@ -605,13 +605,20 @@ export const App: React.FC = () => {
           productsMap={productsMap}
           mealSlots={db.settings.mealSlots}
           onClose={() => setDetailState(null)}
-          onUpdateServings={(entryId, servings, time) =>
-            updateDb((prev) => ({
-              ...prev,
-              entries: prev.entries.map((e) =>
-                e.id === entryId ? { ...e, servings, time } : e
-              )
-            }))
+          onUpdateServings={(entryId, servings, snapToPacks, applyToBatch) =>
+            updateDb((prev) => {
+              const target = prev.entries.find((e) => e.id === entryId);
+              const groupId = applyToBatch && target?.batchGroupId ? target.batchGroupId : undefined;
+              return {
+                ...prev,
+                entries: prev.entries.map((e) => {
+                  if (e.id === entryId || (groupId && e.batchGroupId === groupId)) {
+                    return { ...e, servings, snapToPacks };
+                  }
+                  return e;
+                })
+              };
+            })
           }
           onDeleteEntry={(entryId) =>
             updateDb((prev) => ({

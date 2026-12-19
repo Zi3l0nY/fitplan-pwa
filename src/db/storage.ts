@@ -212,6 +212,59 @@ function upgradeAndSyncSeedCatalog(db: AppDatabase): { db: AppDatabase; changed:
     changed = true;
   }
 
+  // One-time migration from v5 -> v6:
+  // 1) Backfill `packGrams` / `packName` on existing seed products for smart full-pack batch rounding.
+  // 2) Upgrade untouched factory seed recipes (`r_v2_*`) with detailed gram-based step-by-step instructions
+  //    without touching user meals, weights, settings, or custom/edited recipes.
+  if ((db.version ?? 1) < 6) {
+    const seedProdMap = new Map(SEED_PRODUCTS.map((sp) => [sp.id, sp]));
+    nextProducts = nextProducts.map((p) => {
+      const sp = seedProdMap.get(p.id);
+      if (sp?.packGrams && !p.packGrams) {
+        return { ...p, packGrams: sp.packGrams, packName: sp.packName };
+      }
+      return p;
+    });
+
+    const seedRecMap = new Map(SEED_RECIPES.map((sr) => [sr.id, sr]));
+    nextRecipes = nextRecipes.map((r) => {
+      const sr = seedRecMap.get(r.id);
+      if (!sr) return r;
+      if (!r.updatedAt || r.steps.length <= 3) {
+        return {
+          ...r,
+          steps: sr.steps,
+          notes: r.notes ?? sr.notes
+        };
+      }
+      return r;
+    });
+
+    changed = true;
+  }
+
+  // v7 migration: fix grocery store units (remove "1/4 puszki", "pół szt.", "garść", "porcja" on produce/dairy)
+  // and add missing packGrams/packName (pieczarki tacka 250g, jogurt 400g, szczypiorek pęczek)
+  if ((db.version ?? 1) < 7) {
+    const seedProdMap = new Map(SEED_PRODUCTS.map((sp) => [sp.id, sp]));
+    nextProducts = nextProducts.map((p) => {
+      const sp = seedProdMap.get(p.id);
+      if (!sp) return p;
+      // Preserve user-edited custom products, update default seed catalog units & packaging
+      if (!p.updatedAt) {
+        return {
+          ...p,
+          defaultUnitName: sp.defaultUnitName,
+          defaultUnitGrams: sp.defaultUnitGrams,
+          packGrams: sp.packGrams ?? p.packGrams,
+          packName: sp.packName ?? p.packName
+        };
+      }
+      return p;
+    });
+    changed = true;
+  }
+
   if ((db.version ?? 1) < CURRENT_DB_VERSION) {
     changed = true;
   }

@@ -9,11 +9,14 @@ import {
 } from '../types';
 import {
   addDaysISO,
+  calcBatchPerDayMacros,
   calcRecipeMacros,
+  fitDayServingsToTarget,
   formatPlNumber,
   formatPolishLongDate,
   formatPolishShortDay,
   formatPrepLabel,
+  isRecipeBatchCookable,
   makeId,
   parseISODate
 } from '../utils/nutrition';
@@ -177,6 +180,8 @@ export const CateringMenuModal: React.FC<CateringMenuModalProps> = ({
 
   // Preview calories & automatic portion scaling per day
   const dayPreviews = useMemo(() => {
+    const sharedBatchServings = new Map<string, number>();
+
     return planDates.map((iso, dayIdx) => {
       const hasSurprise = Boolean(surpriseByDate[iso]);
       const surpriseRecipe = hasSurprise
@@ -190,22 +195,42 @@ export const CateringMenuModal: React.FC<CateringMenuModalProps> = ({
         .map((slot) => {
           const rid = getSelectedRecipeId(slot.id, dayIdx);
           const rec = rid ? recipesMap.get(rid) : undefined;
-          return rec ? { slot, recipe: rec, baseMacros: calcRecipeMacros(rec, productsMap) } : null;
+          if (!rec) return null;
+          const isShared3 = varietyMode === 'batch3' || slot.id === 'lunch';
+          const batchDays = isShared3 && isRecipeBatchCookable(rec) ? 3 : 1;
+          return {
+            slot,
+            recipe: rec,
+            batchDays,
+            baseMacros: calcRecipeMacros(rec, productsMap)
+          };
         })
         .filter(Boolean) as {
         slot: MealSlotConfig;
         recipe: Recipe;
+        batchDays: number;
         baseMacros: { kcal: number; protein: number; fat: number; carbs: number };
       }[];
 
-      const rawRegularKcal = mealItems.reduce((s, x) => s + x.baseMacros.kcal, 0);
-      // Base multiplier so regular meals match targetKcal
-      const baseScale =
-        rawRegularKcal > 0
-          ? Math.max(0.5, Math.min(1.75, Math.round((settings.targetKcal / rawRegularKcal) * 4) / 4))
-          : 1;
+      // Fit multipliers in 0.05 steps so daily kcal (with snapToPacks & whole pieces) stays <= targetKcal
+      const fittedServings = fitDayServingsToTarget(
+        mealItems.map((item) => ({
+          recipe: item.recipe,
+          batchDays: item.batchDays,
+          preferStable: item.batchDays > 1,
+          fixedServings: item.batchDays > 1 ? sharedBatchServings.get(item.slot.id) : undefined
+        })),
+        productsMap,
+        settings.targetKcal
+      );
 
-      // On Surprise days: shrink dinner ("mniejsza kolacja") so dinner + surprise ≈ normal dinner!
+      mealItems.forEach((item, idx) => {
+        if (item.batchDays > 1 && !sharedBatchServings.has(item.slot.id)) {
+          sharedBatchServings.set(item.slot.id, fittedServings[idx] ?? 1);
+        }
+      });
+
+      // On Surprise days: shrink dinner ("mniejsza kolacja") so dinner + surprise stays <= targetKcal!
       const dinnerSlotId = activeSlots.some((s) => s.id === 'dinner')
         ? 'dinner'
         : activeSlots[activeSlots.length - 1]?.id;
@@ -213,20 +238,36 @@ export const CateringMenuModal: React.FC<CateringMenuModalProps> = ({
       let totalKcal = surpriseMacros.kcal;
       let totalProtein = surpriseMacros.protein;
 
-      const resolvedMeals = mealItems.map((item) => {
-        let servings = baseScale;
+      const resolvedMeals = mealItems.map((item, idx) => {
+        let servings = fittedServings[idx] ?? 1;
         let reducedForSurprise = false;
         if (hasSurprise && surpriseRecipe && item.slot.id === dinnerSlotId && item.baseMacros.kcal > 0) {
-          const normalDinnerKcal = item.baseMacros.kcal * baseScale;
+          const normalDinnerKcal = calcBatchPerDayMacros(
+            item.recipe,
+            productsMap,
+            servings,
+            item.batchDays,
+            true
+          ).kcal;
           const targetDinnerKcal = Math.max(
             normalDinnerKcal * 0.4,
             normalDinnerKcal - surpriseMacros.kcal
           );
-          servings = Math.max(0.4, Math.round((targetDinnerKcal / item.baseMacros.kcal) * 20) / 20);
+          servings = Math.max(
+            0.4,
+            Math.floor((targetDinnerKcal / item.baseMacros.kcal) * 20 + 1e-9) / 20
+          );
           reducedForSurprise = true;
         }
-        totalKcal += item.baseMacros.kcal * servings;
-        totalProtein += item.baseMacros.protein * servings;
+        const effectiveMacros = calcBatchPerDayMacros(
+          item.recipe,
+          productsMap,
+          servings,
+          item.batchDays,
+          true
+        );
+        totalKcal += effectiveMacros.kcal;
+        totalProtein += effectiveMacros.protein;
         return { ...item, servings, reducedForSurprise };
       });
 
@@ -265,6 +306,7 @@ export const CateringMenuModal: React.FC<CateringMenuModalProps> = ({
     for (const day of dayPreviews) {
       for (const item of day.resolvedMeals) {
         const isShared3 = varietyMode === 'batch3' || item.slot.id === 'lunch';
+        const isBatchCooked = isShared3 && isRecipeBatchCookable(item.recipe);
         created.push({
           id: makeId('entry'),
           date: day.iso,
@@ -274,9 +316,9 @@ export const CateringMenuModal: React.FC<CateringMenuModalProps> = ({
           recipeId: item.recipe.id,
           servings: item.servings,
           eaten: false,
-          batchGroupId: isShared3 ? sharedBatchIds[item.slot.id] : undefined,
-          batchDayIndex: isShared3 ? day.dayIdx + 1 : undefined,
-          batchTotalDays: isShared3 ? 3 : undefined,
+          batchGroupId: isBatchCooked ? sharedBatchIds[item.slot.id] : undefined,
+          batchDayIndex: isBatchCooked ? day.dayIdx + 1 : undefined,
+          batchTotalDays: isBatchCooked ? 3 : undefined,
           reducedForSurprise: item.reducedForSurprise
         });
       }

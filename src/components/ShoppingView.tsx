@@ -11,7 +11,9 @@ import {
   addDaysISO,
   formatPlNumber,
   formatPolishLongDate,
+  isRecipeBatchCookable,
   makeId,
+  resolveRecipeBatchIngredients,
   round2,
   SHOP_CATEGORY_LABELS
 } from '../utils/nutrition';
@@ -80,8 +82,14 @@ export const ShoppingView: React.FC<ShoppingViewProps> = ({
       if (entry.kind === 'recipe' && entry.recipeId) {
         const recipe = recipesMap.get(entry.recipeId);
         if (!recipe) continue;
-        for (const ing of recipe.ingredients) {
-          sums.set(ing.productId, (sums.get(ing.productId) ?? 0) + ing.grams * mult);
+        const batchDays =
+          isRecipeBatchCookable(recipe) && entry.batchTotalDays && entry.batchTotalDays > 1
+            ? entry.batchTotalDays
+            : 1;
+        const snap = entry.snapToPacks !== false;
+        const resolved = resolveRecipeBatchIngredients(recipe, productsMap, mult, batchDays, snap);
+        for (const ing of resolved) {
+          sums.set(ing.productId, (sums.get(ing.productId) ?? 0) + ing.perDayGrams);
         }
       } else if (entry.kind === 'product' && entry.productId) {
         sums.set(
@@ -118,6 +126,7 @@ export const ShoppingView: React.FC<ShoppingViewProps> = ({
       // [1, 2-4, 5+, fraction]
       plaster: ['plaster', 'plastry', 'plastrów', 'plastra'],
       kubeczek: ['kubeczek', 'kubeczki', 'kubeczków', 'kubeczka'],
+      kubek: ['kubek', 'kubki', 'kubków', 'kubka'],
       garść: ['garść', 'garście', 'garści', 'garści'],
       porcja: ['porcja', 'porcje', 'porcji', 'porcji'],
       kromka: ['kromka', 'kromki', 'kromek', 'kromki'],
@@ -128,6 +137,11 @@ export const ShoppingView: React.FC<ShoppingViewProps> = ({
       szklanka: ['szklanka', 'szklanki', 'szklanek', 'szklanki'],
       opakowanie: ['opakowanie', 'opakowania', 'opakowań', 'opakowania'],
       placek: ['placek', 'placki', 'placków', 'placka'],
+      puszka: ['puszka', 'puszki', 'puszek', 'puszki'],
+      paczka: ['paczka', 'paczki', 'paczek', 'paczki'],
+      tacka: ['tacka', 'tacki', 'tacek', 'tacki'],
+      pęczek: ['pęczek', 'pęczki', 'pęczków', 'pęczka'],
+      główka: ['główka', 'główki', 'główek', 'główki'],
       łyżka: ['łyżka', 'łyżki', 'łyżek', 'łyżki'],
       łyżeczka: ['łyżeczka', 'łyżeczki', 'łyżeczek', 'łyżeczki']
     };
@@ -141,15 +155,80 @@ export const ShoppingView: React.FC<ShoppingViewProps> = ({
     return entry[2];
   };
 
-  const formatQuantityHint = (prod: Product, grams: number): string => {
-    const gStr = `${formatPlNumber(Math.round(grams), 0)} g`;
-    if (prod.defaultUnitName && prod.defaultUnitGrams && prod.defaultUnitGrams > 0) {
-      const units = Math.round((grams / prod.defaultUnitGrams) * 10) / 10;
-      if (units >= 0.5) {
-        return `${gStr} (ok. ${formatPlNumber(units, 1)} ${pluralizeUnit(units, prod.defaultUnitName)})`;
-      }
+  const formatWeight = (grams: number): string => {
+    if (grams >= 1000) {
+      const kg = Math.round((grams / 1000) * 10) / 10;
+      return `${formatPlNumber(kg, 1)} kg`;
     }
-    return gStr;
+    const rounded5 = grams >= 30 ? Math.round(grams / 5) * 5 : Math.round(grams);
+    return `${formatPlNumber(rounded5, 0)} g`;
+  };
+
+  // Kitchen-only units that make no sense on a grocery shopping list
+  const NON_GROCERY_UNITS = new Set([
+    'porcja',
+    'garść',
+    'garstka',
+    'łyżka',
+    'łyżeczka',
+    'miarka',
+    'szklanka'
+  ]);
+
+  const formatQuantityHint = (prod: Product, grams: number): string => {
+    const weightStr = formatWeight(grams);
+
+    // 1. Store-packaged products: always recommend WHOLE packages to buy
+    if (prod.packGrams && prod.packGrams > 0) {
+      const rawPacks = grams / prod.packGrams;
+      const floored = Math.floor(rawPacks);
+      // If slightly over N whole packs (<= +15% for 1 pack, <= +12% for 2+), don't force an extra pack
+      let wholePacks: number;
+      if (floored === 0) {
+        wholePacks = 1;
+      } else if (floored === 1 && rawPacks <= 1.15) {
+        wholePacks = 1;
+      } else if (rawPacks <= floored * 1.12) {
+        wholePacks = floored;
+      } else {
+        wholePacks = Math.ceil(rawPacks);
+      }
+
+      const label = prod.packName || `opak. ${prod.packGrams} g`;
+      const packTotalGrams = wholePacks * prod.packGrams;
+      const diff = Math.abs(packTotalGrams - grams);
+      if (diff <= Math.max(15, prod.packGrams * 0.06)) {
+        return `${wholePacks} × ${label}`;
+      }
+      return `${wholePacks} × ${label} (w przepisach ${weightStr})`;
+    }
+
+    // 2. Countable grocery items (eggs, rolls, tortillas, slices, bell peppers, cucumbers, etc.)
+    const unitRaw = prod.defaultUnitName?.trim().toLowerCase() ?? '';
+    const isCompoundFraction = unitRaw.includes('/') || unitRaw.startsWith('pół');
+    if (
+      unitRaw &&
+      !isCompoundFraction &&
+      !NON_GROCERY_UNITS.has(unitRaw) &&
+      prod.defaultUnitGrams &&
+      prod.defaultUnitGrams > 0
+    ) {
+      const rawUnits = grams / prod.defaultUnitGrams;
+      // For large head vegetables (cabbage/lettuce), if < 0.45 head just show clean weight
+      if (unitRaw === 'główka' && rawUnits < 0.45) {
+        return `ok. ${weightStr}`;
+      }
+      const wholeUnits = Math.max(1, Math.ceil(rawUnits - 0.12));
+      const unitText = `${wholeUnits} ${pluralizeUnit(wholeUnits, prod.defaultUnitName!)}`;
+      // For deli/cheese slices, weight is the primary store measure
+      if (unitRaw === 'plaster') {
+        return `${weightStr} (ok. ${unitText})`;
+      }
+      return `${unitText} (ok. ${weightStr})`;
+    }
+
+    // 3. Weight-only products (potatoes, chicken breast, oats, oils, etc.)
+    return weightStr;
   };
 
   const handleCopyList = async () => {
@@ -350,7 +429,7 @@ export const ShoppingView: React.FC<ShoppingViewProps> = ({
                           </span>
                           <div className="min-w-0">
                             <div
-                              className={`text-[13.5px] font-bold truncate ${
+                              className={`text-[13.5px] font-bold leading-snug break-words ${
                                 item.checked
                                   ? 'line-through text-[#8D9690]'
                                   : 'text-[#18221C]'

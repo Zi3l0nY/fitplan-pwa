@@ -26,6 +26,7 @@ import {
   formatPrepLabel,
   getLatestWeightEntry,
   getRelativeDayTitle,
+  isRecipeBatchCookable,
   sumMacros
 } from '../utils/nutrition';
 import { FoodAvatar } from './FoodAvatar';
@@ -234,13 +235,16 @@ export const TodayView: React.FC<TodayViewProps> = ({
         >
           <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-medium text-[#6E7771]">
             <span>
-              {entry.isSurprise ? '🎁 Niespodzianka' : slotName} · {entry.time}
+              {entry.isSurprise ? '🎁 Niespodzianka' : slotName}
             </span>
-            {entry.batchTotalDays && entry.batchTotalDays > 1 && entry.batchDayIndex && (
-              <span className="px-1.5 py-0.5 rounded-md bg-[#E5F4D8] text-[#1A5632] text-[10.5px] font-bold">
-                Dzień {entry.batchDayIndex}/{entry.batchTotalDays}
-              </span>
-            )}
+            {isRecipeBatchCookable(recipe) &&
+              entry.batchTotalDays &&
+              entry.batchTotalDays > 1 &&
+              entry.batchDayIndex && (
+                <span className="px-1.5 py-0.5 rounded-md bg-[#E5F4D8] text-[#1A5632] text-[10.5px] font-bold">
+                  Dzień {entry.batchDayIndex}/{entry.batchTotalDays}
+                </span>
+              )}
             {entry.servings !== 1 && (
               <span className="text-[#175941] font-bold">
                 ({formatPlNumber(entry.servings)}x)
@@ -252,7 +256,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
               </span>
             )}
           </div>
-          <div className="text-[15.5px] font-extrabold text-[#16231B] leading-[1.24] mt-0.5 line-clamp-2">
+          <div className="text-[15.5px] font-extrabold text-[#16231B] leading-[1.24] mt-0.5 break-words">
             {title}
           </div>
           <div className="text-[12.5px] text-[#6E7771] mt-0.5 truncate">{subtitle}</div>
@@ -482,18 +486,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
         )}
 
-        {settings.bodyProfile?.autoAdaptTargets && latestWeight && (
-          <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-white/75">
-            <span>Cel dopasowany do aktualnej wagi:</span>
-            <button
-              type="button"
-              onClick={openWeightModal}
-              className="font-bold text-[#A8E870] hover:underline"
-            >
-              {formatPlNumber(latestWeight.weightKg, 1)} kg
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Meals header */}
@@ -537,7 +529,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-[12.5px] font-medium text-[#6E7771]">
-                  {slot.name} · {slot.defaultTime}
+                  {slot.name}
                 </div>
                 <div className="text-[15px] font-extrabold text-[#16231B] leading-snug mt-0.5">
                   Dodaj {slot.name.toLowerCase()}

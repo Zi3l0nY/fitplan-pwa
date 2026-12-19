@@ -50,6 +50,10 @@ export interface Product {
   carbsPer100g: number;
   defaultUnitName?: string;
   defaultUnitGrams?: number;
+  /** Standard store package weight in grams (e.g. 750 for frozen veggies, 450 for skyr) for smart zero-waste batch rounding */
+  packGrams?: number;
+  /** Human-readable package label (e.g. 'paczka 750 g', 'puszka 120 g') */
+  packName?: string;
   sourceKind: SourceKind;
   incompleteMacros?: boolean;
   updatedAt?: number;
@@ -98,6 +102,8 @@ export interface PlannedMealEntry {
   batchGroupId?: string;
   batchDayIndex?: number;
   batchTotalDays?: number;
+  /** When true (default for multi-day batches), rounds packaged ingredients to whole store packs */
+  snapToPacks?: boolean;
   isSurprise?: boolean;
   reducedForSurprise?: boolean;
   updatedAt?: number;
