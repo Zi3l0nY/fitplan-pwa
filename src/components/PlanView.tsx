@@ -173,8 +173,8 @@ export const PlanView: React.FC<PlanViewProps> = ({
         0
       );
       const ratio = rawKcal > 0 ? settings.targetKcal / rawKcal : 1;
-      // Snap multiplier to friendly 0.25 steps between 0.75 and 1.75
-      const snappedServings = Math.max(0.75, Math.min(1.75, Math.round(ratio * 4) / 4));
+      // Snap multiplier to friendly 0.25 steps between 0.5 and 1.75
+      const snappedServings = Math.max(0.5, Math.min(1.75, Math.round(ratio * 4) / 4));
 
       for (const item of dayPicks) {
         generated.push({
@@ -444,7 +444,7 @@ export const PlanView: React.FC<PlanViewProps> = ({
                           onClick={() => recipe && onOpenEntryDetail(entry)}
                           className="min-w-0 flex-1 text-left"
                         >
-                          <div className="text-xs font-extrabold text-[#16231B] truncate">
+                          <div className="text-xs font-extrabold text-[#16231B] leading-snug">
                             {title}
                           </div>
                           <div className="text-[11px] text-[#6B746E] flex flex-wrap items-center gap-1.5">
@@ -560,14 +560,14 @@ export const PlanView: React.FC<PlanViewProps> = ({
                       sizeClass="w-11 h-11"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs font-extrabold text-[#16231B] truncate">
+                      <div className="text-xs font-extrabold text-[#16231B] leading-snug">
                         {sr.name}
                       </div>
                       <div className="text-[11px] text-[#6B746E]">
                         {formatPlNumber(m.kcal, 0)} kcal · B {formatPlNumber(m.protein, 1)}g
                       </div>
                     </div>
-                    <span className="px-2.5 py-1 rounded-xl bg-[#124B38] text-white text-[11px] font-bold">
+                    <span className="px-2.5 py-1 rounded-xl bg-[#124B38] text-white text-[11px] font-bold shrink-0">
                       Wybierz
                     </span>
                   </button>

@@ -54,8 +54,10 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
   const [mode, setMode] = useState<'recipe' | 'product' | 'quick'>('recipe');
   const [query, setQuery] = useState('');
   const [filterBySlot, setFilterBySlot] = useState(!preselectedRecipe);
-  const [batchDays, setBatchDays] = useState<number>(
-    preselectedRecipe?.defaultBatchDays && !replacingEntry ? preselectedRecipe.defaultBatchDays : 1
+  const [batchDays, setBatchDays] = useState<number | 'auto'>(
+    preselectedRecipe?.defaultBatchDays && !replacingEntry
+      ? preselectedRecipe.defaultBatchDays
+      : 'auto'
   );
   const [servings, setServings] = useState<number>(replacingEntry?.servings || 1);
 
@@ -99,8 +101,14 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
     );
   }, [products, query]);
 
+  const resolveRecipeDays = (recipe: Recipe): number => {
+    if (replacingEntry) return 1;
+    const raw = batchDays === 'auto' ? (recipe.defaultBatchDays ?? 1) : batchDays;
+    return Math.max(1, Math.min(5, raw));
+  };
+
   const handlePickRecipe = (recipe: Recipe) => {
-    const days = replacingEntry ? 1 : Math.max(1, Math.min(5, batchDays));
+    const days = resolveRecipeDays(recipe);
     const batchGroupId = days > 1 ? makeId('batch') : undefined;
     const created: PlannedMealEntry[] = [];
 
@@ -255,8 +263,20 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
               {/* Batch cooking & servings */}
               <div className="bg-white rounded-2xl p-3 border border-[#EAE6DC] flex flex-wrap items-center justify-between gap-2">
                 {!replacingEntry && (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-xs font-bold text-[#2D3831]">Na ile dni:</span>
+                    <button
+                      type="button"
+                      onClick={() => setBatchDays('auto')}
+                      title="Automatycznie użyj liczby dni z przepisu (np. obiady na 2–3 dni)"
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                        batchDays === 'auto'
+                          ? 'bg-[#124B38] text-white'
+                          : 'bg-[#F2EFE8] text-[#354039]'
+                      }`}
+                    >
+                      Auto
+                    </button>
                     {[1, 2, 3, 4].map((d) => (
                       <button
                         key={d}
@@ -326,6 +346,7 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
                 ) : (
                   filteredRecipes.map((r) => {
                     const m = calcRecipeMacros(r, productsMap);
+                    const effectiveDays = resolveRecipeDays(r);
                     return (
                       <button
                         key={r.id}
@@ -335,17 +356,26 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
                       >
                         <FoodAvatar src={r.image} alt={r.name} group={r.group} sizeClass="w-14 h-14" />
                         <div className="min-w-0 flex-1">
-                          <div className="text-[11px] font-semibold text-[#6E7771]">
-                            {r.code} · {formatPrepLabel(r)}
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[#6E7771]">
+                            <span>
+                              {r.code} · {formatPrepLabel(r)}
+                            </span>
+                            {r.defaultBatchDays && r.defaultBatchDays > 1 && (
+                              <span className="px-1.5 py-0.5 rounded-md bg-[#DCF4C6] text-[#1A5632] text-[10px] font-extrabold">
+                                Na {r.defaultBatchDays} dni
+                              </span>
+                            )}
                           </div>
-                          <div className="text-sm font-bold text-[#18221C] truncate">{r.name}</div>
+                          <div className="text-sm font-bold text-[#18221C] leading-snug">{r.name}</div>
                           <div className="text-xs text-[#3C4640] font-medium">
                             {formatPlNumber(m.kcal * servings)} kcal ·{' '}
                             {formatPlNumber(m.protein * servings, 1)} g białka
                           </div>
                         </div>
                         <span className="px-3 py-1.5 rounded-xl bg-[#124B38] text-white text-xs font-bold shrink-0">
-                          Wybierz
+                          {!replacingEntry && effectiveDays > 1
+                            ? `Dodaj (${effectiveDays}d)`
+                            : 'Wybierz'}
                         </span>
                       </button>
                     );

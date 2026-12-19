@@ -20,9 +20,11 @@ import {
 import {
   addDaysISO,
   calcEntryMacros,
+  calculateTargetsFromWeight,
   formatPlNumber,
   formatPolishLongDate,
   formatPrepLabel,
+  getLatestWeightEntry,
   getRelativeDayTitle,
   sumMacros
 } from '../utils/nutrition';
@@ -43,6 +45,7 @@ interface TodayViewProps {
   onSwapEntry: (entry: PlannedMealEntry) => void;
   onDeleteEntry: (entryId: string) => void;
   onSaveWeight: (date: string, weightKg: number, note?: string) => void;
+  onOpenSettings: () => void;
 }
 
 export const TodayView: React.FC<TodayViewProps> = ({
@@ -59,7 +62,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onOpenAddMeal,
   onSwapEntry,
   onDeleteEntry,
-  onSaveWeight
+  onSaveWeight,
+  onOpenSettings
 }) => {
   const [menuEntryId, setMenuEntryId] = useState<string | null>(null);
   const [weightModalOpen, setWeightModalOpen] = useState(false);
@@ -68,10 +72,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
     () => weights.find((w) => w.date === selectedDate),
     [weights, selectedDate]
   );
-  const latestWeight = useMemo(() => {
-    if (weights.length === 0) return undefined;
-    return [...weights].sort((a, b) => b.date.localeCompare(a.date))[0];
-  }, [weights]);
+  const latestWeight = useMemo(() => getLatestWeightEntry(weights), [weights]);
 
   const [weightInput, setWeightInput] = useState('');
   const [weightNote, setWeightNote] = useState('');
@@ -82,11 +83,25 @@ export const TodayView: React.FC<TodayViewProps> = ({
         ? String(dayWeight.weightKg)
         : latestWeight
           ? String(latestWeight.weightKg)
-          : '80.0'
+          : ''
     );
     setWeightNote(dayWeight?.note ?? '');
     setWeightModalOpen(true);
   };
+
+  const parsedWeightModalVal = Number(weightInput.replace(',', '.'));
+  const willBeLatestWeight = !latestWeight || selectedDate >= latestWeight.date;
+  const weightPreviewTargets = useMemo(() => {
+    const profile = settings.bodyProfile;
+    if (!profile?.autoAdaptTargets) return null;
+    if (!(parsedWeightModalVal > 20 && parsedWeightModalVal < 350)) return null;
+    return calculateTargetsFromWeight(parsedWeightModalVal, profile);
+  }, [settings.bodyProfile, parsedWeightModalVal]);
+
+  const activeSlots = useMemo(() => {
+    const enabled = settings.mealSlots.filter((s) => s.enabled);
+    return enabled.length > 0 ? enabled : settings.mealSlots;
+  }, [settings.mealSlots]);
 
   const slotMap = useMemo(() => {
     const m = new Map<string, MealSlotConfig>();
@@ -103,6 +118,16 @@ export const TodayView: React.FC<TodayViewProps> = ({
         return padA.localeCompare(padB);
       });
   }, [entries, selectedDate]);
+
+  const activeSlotIds = useMemo(
+    () => new Set(activeSlots.map((s) => s.id)),
+    [activeSlots]
+  );
+
+  const extraEntries = useMemo(
+    () => dayEntries.filter((e) => !activeSlotIds.has(e.slotId)),
+    [dayEntries, activeSlotIds]
+  );
 
   const eatenMacros = useMemo(
     () =>
@@ -157,6 +182,149 @@ export const TodayView: React.FC<TodayViewProps> = ({
   ];
 
   const dayTitle = getRelativeDayTitle(selectedDate, todayIso);
+
+  const renderMealCard = (entry: PlannedMealEntry) => {
+    const slotName = slotMap.get(entry.slotId)?.name || 'Posiłek';
+    const recipe = entry.recipeId ? recipesMap.get(entry.recipeId) : undefined;
+    const product = entry.productId ? productsMap.get(entry.productId) : undefined;
+    const macros = calcEntryMacros(entry, recipesMap, productsMap);
+
+    const title =
+      entry.kind === 'recipe' && recipe
+        ? recipe.name
+        : entry.kind === 'product' && product
+          ? `${product.name} (${entry.grams ?? 100} g)`
+          : entry.customTitle || 'Szybki posiłek';
+
+    const subtitle =
+      entry.kind === 'recipe' && recipe
+        ? formatPrepLabel(recipe, entry.batchDayIndex, entry.batchTotalDays)
+        : entry.kind === 'product'
+          ? 'Pojedynczy produkt'
+          : `B ${formatPlNumber(macros.protein, 0)}g · T ${formatPlNumber(macros.fat, 0)}g · W ${formatPlNumber(macros.carbs, 0)}g`;
+
+    const isMenuOpen = menuEntryId === entry.id;
+
+    return (
+      <div
+        key={entry.id}
+        className="relative bg-white rounded-[22px] p-3 border border-[#EAE6DC] shadow-[0_2px_10px_rgba(20,45,32,0.03)] flex items-center gap-3.5 transition"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            if (recipe) onOpenEntryDetail(entry);
+          }}
+          className="shrink-0 text-left focus:outline-none"
+        >
+          <FoodAvatar
+            src={recipe?.image}
+            alt={title}
+            group={recipe?.group || (entry.kind === 'product' ? 'gotowce' : 'inne')}
+            sizeClass="w-[76px] h-[76px]"
+          />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (recipe) onOpenEntryDetail(entry);
+          }}
+          className="min-w-0 flex-1 text-left focus:outline-none"
+        >
+          <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-medium text-[#6E7771]">
+            <span>
+              {entry.isSurprise ? '🎁 Niespodzianka' : slotName} · {entry.time}
+            </span>
+            {entry.batchTotalDays && entry.batchTotalDays > 1 && entry.batchDayIndex && (
+              <span className="px-1.5 py-0.5 rounded-md bg-[#E5F4D8] text-[#1A5632] text-[10.5px] font-bold">
+                Dzień {entry.batchDayIndex}/{entry.batchTotalDays}
+              </span>
+            )}
+            {entry.servings !== 1 && (
+              <span className="text-[#175941] font-bold">
+                ({formatPlNumber(entry.servings)}x)
+              </span>
+            )}
+            {entry.reducedForSurprise && (
+              <span className="px-1.5 py-0.2 rounded bg-[#FFF0DC] text-[#9A4E12] text-[10px] font-bold">
+                Mniejsza porcja pod słodkość
+              </span>
+            )}
+          </div>
+          <div className="text-[15.5px] font-extrabold text-[#16231B] leading-[1.24] mt-0.5 line-clamp-2">
+            {title}
+          </div>
+          <div className="text-[12.5px] text-[#6E7771] mt-0.5 truncate">{subtitle}</div>
+          <div className="text-[13px] font-medium text-[#333D37] mt-0.5">
+            {formatPlNumber(macros.kcal)} kcal
+          </div>
+        </button>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMenuEntryId(isMenuOpen ? null : entry.id)}
+            aria-label="Opcje posiłku"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-[#353F39] hover:bg-[#F2EFE8]"
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onToggleEaten(entry.id)}
+            aria-label={entry.eaten ? 'Oznacz jako niezjedzone' : 'Oznacz jako zjedzone'}
+            className={`w-[30px] h-[30px] rounded-full flex items-center justify-center transition active:scale-90 ${
+              entry.eaten
+                ? 'bg-[#196A48] text-white border border-[#196A48]'
+                : 'bg-white border-[1.8px] border-[#828C86] text-transparent hover:border-[#196A48]'
+            }`}
+          >
+            <Check className="w-4 h-4 stroke-[2.8]" />
+          </button>
+        </div>
+
+        {/* Quick context menu */}
+        {isMenuOpen && (
+          <div className="absolute right-3 top-14 z-20 bg-white border border-[#E2DDD1] rounded-2xl shadow-xl py-1.5 w-48">
+            {recipe && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuEntryId(null);
+                  onOpenEntryDetail(entry);
+                }}
+                className="w-full px-3.5 py-2 text-left text-xs font-bold text-[#1D2721] hover:bg-[#F6F4EE]"
+              >
+                Przepis i porcja
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setMenuEntryId(null);
+                onSwapEntry(entry);
+              }}
+              className="w-full px-3.5 py-2 text-left text-xs font-bold text-[#1D2721] hover:bg-[#F6F4EE] flex items-center gap-2"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-[#175941]" /> Zamień posiłek
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMenuEntryId(null);
+                onDeleteEntry(entry.id);
+              }}
+              className="w-full px-3.5 py-2 text-left text-xs font-bold text-rose-700 hover:bg-rose-50 flex items-center gap-2"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Usuń z dnia
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="px-4 pb-6 space-y-4">
@@ -220,6 +388,28 @@ export const TodayView: React.FC<TodayViewProps> = ({
           )}
         </button>
       </div>
+
+      {/* Onboarding banner when body profile or weight is not set yet */}
+      {(!settings.bodyProfile?.configured || weights.length === 0) && (
+        <div className="bg-white rounded-[22px] p-4 border border-[#D8E8D0] shadow-[0_2px_10px_rgba(20,45,32,0.04)] flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-xs font-extrabold text-[#124B38]">
+              Dopasuj kalorie do swojej wagi
+            </div>
+            <p className="text-[11.5px] text-[#5C6660] mt-0.5 leading-snug">
+              Podaj wzrost, wiek, aktywność i aktualną wagę — aplikacja sama dobierze cel pod
+              odchudzanie i będzie go aktualizować po każdym ważeniu.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="shrink-0 px-3.5 py-2 rounded-xl bg-[#124B38] text-white text-xs font-bold active:scale-95 transition"
+          >
+            Ustaw
+          </button>
+        </div>
+      )}
 
       {/* Dark emerald macro summary card */}
       <div className="bg-[#124B38] text-white rounded-[24px] p-4 shadow-[0_6px_20px_rgba(18,75,56,0.16)]">
@@ -291,6 +481,19 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </span>
           </div>
         )}
+
+        {settings.bodyProfile?.autoAdaptTargets && latestWeight && (
+          <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-white/75">
+            <span>Cel dopasowany do aktualnej wagi:</span>
+            <button
+              type="button"
+              onClick={openWeightModal}
+              className="font-bold text-[#A8E870] hover:underline"
+            >
+              {formatPlNumber(latestWeight.weightKg, 1)} kg
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Meals header */}
@@ -309,170 +512,56 @@ export const TodayView: React.FC<TodayViewProps> = ({
         )}
       </div>
 
-      {/* Meal cards */}
+      {/* Meal cards (default slots always visible + extra entries) */}
       <div className="space-y-3">
-        {dayEntries.length === 0 ? (
-          <div className="bg-white rounded-[22px] p-6 border border-[#EAE6DC] text-center space-y-3">
-            <p className="text-sm font-semibold text-[#4A544E]">
-              Brak zaplanowanych posiłków na ten dzień.
-            </p>
-            <button
-              type="button"
-              onClick={() => onOpenAddMeal()}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#124B38] text-white text-xs font-bold"
-            >
-              <Plus className="w-4 h-4" /> Dodaj pierwszy posiłek
-            </button>
-          </div>
-        ) : (
-          dayEntries.map((entry) => {
-            const slotName = slotMap.get(entry.slotId)?.name || 'Posiłek';
-            const recipe = entry.recipeId ? recipesMap.get(entry.recipeId) : undefined;
-            const product = entry.productId ? productsMap.get(entry.productId) : undefined;
-            const macros = calcEntryMacros(entry, recipesMap, productsMap);
+        {activeSlots.map((slot) => {
+          const slotEntries = dayEntries.filter((e) => e.slotId === slot.id);
 
-            const title =
-              entry.kind === 'recipe' && recipe
-                ? recipe.name
-                : entry.kind === 'product' && product
-                  ? `${product.name} (${entry.grams ?? 100} g)`
-                  : entry.customTitle || 'Szybki posiłek';
-
-            const subtitle =
-              entry.kind === 'recipe' && recipe
-                ? formatPrepLabel(recipe, entry.batchDayIndex, entry.batchTotalDays)
-                : entry.kind === 'product'
-                  ? 'Pojedynczy produkt'
-                  : `B ${formatPlNumber(macros.protein, 0)}g · T ${formatPlNumber(macros.fat, 0)}g · W ${formatPlNumber(macros.carbs, 0)}g`;
-
-            const isMenuOpen = menuEntryId === entry.id;
-
+          if (slotEntries.length > 0) {
             return (
-              <div
-                key={entry.id}
-                className="relative bg-white rounded-[22px] p-3 border border-[#EAE6DC] shadow-[0_2px_10px_rgba(20,45,32,0.03)] flex items-center gap-3.5 transition"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (recipe) onOpenEntryDetail(entry);
-                  }}
-                  className="shrink-0 text-left focus:outline-none"
-                >
-                  <FoodAvatar
-                    src={recipe?.image}
-                    alt={title}
-                    group={recipe?.group || (entry.kind === 'product' ? 'gotowce' : 'inne')}
-                    sizeClass="w-[76px] h-[76px]"
-                  />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (recipe) onOpenEntryDetail(entry);
-                  }}
-                  className="min-w-0 flex-1 text-left focus:outline-none"
-                >
-                  <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-medium text-[#6E7771]">
-                    <span>
-                      {entry.isSurprise ? '🎁 Niespodzianka' : slotName} · {entry.time}
-                    </span>
-                    {entry.servings !== 1 && (
-                      <span className="text-[#175941] font-bold">
-                        ({formatPlNumber(entry.servings)}x)
-                      </span>
-                    )}
-                    {entry.reducedForSurprise && (
-                      <span className="px-1.5 py-0.2 rounded bg-[#FFF0DC] text-[#9A4E12] text-[10px] font-bold">
-                        Mniejsza porcja pod słodkość
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[15.5px] font-extrabold text-[#16231B] leading-[1.24] mt-0.5 line-clamp-2">
-                    {title}
-                  </div>
-                  <div className="text-[12.5px] text-[#6E7771] mt-0.5 truncate">{subtitle}</div>
-                  <div className="text-[13px] font-medium text-[#333D37] mt-0.5">
-                    {formatPlNumber(macros.kcal)} kcal
-                  </div>
-                </button>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setMenuEntryId(isMenuOpen ? null : entry.id)}
-                    aria-label="Opcje posiłku"
-                    className="w-7 h-7 rounded-full flex items-center justify-center text-[#353F39] hover:bg-[#F2EFE8]"
-                  >
-                    <MoreHorizontal className="w-4 h-4" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onToggleEaten(entry.id)}
-                    aria-label={entry.eaten ? 'Oznacz jako niezjedzone' : 'Oznacz jako zjedzone'}
-                    className={`w-[30px] h-[30px] rounded-full flex items-center justify-center transition active:scale-90 ${
-                      entry.eaten
-                        ? 'bg-[#196A48] text-white border border-[#196A48]'
-                        : 'bg-white border-[1.8px] border-[#828C86] text-transparent hover:border-[#196A48]'
-                    }`}
-                  >
-                    <Check className="w-4 h-4 stroke-[2.8]" />
-                  </button>
-                </div>
-
-                {/* Quick context menu */}
-                {isMenuOpen && (
-                  <div className="absolute right-3 top-14 z-20 bg-white border border-[#E2DDD1] rounded-2xl shadow-xl py-1.5 w-48">
-                    {recipe && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuEntryId(null);
-                          onOpenEntryDetail(entry);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs font-bold text-[#1D2721] hover:bg-[#F6F4EE]"
-                      >
-                        Przepis i porcja
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuEntryId(null);
-                        onSwapEntry(entry);
-                      }}
-                      className="w-full px-3.5 py-2 text-left text-xs font-bold text-[#1D2721] hover:bg-[#F6F4EE] flex items-center gap-2"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5 text-[#175941]" /> Zamień posiłek
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuEntryId(null);
-                        onDeleteEntry(entry.id);
-                      }}
-                      className="w-full px-3.5 py-2 text-left text-xs font-bold text-rose-700 hover:bg-rose-50 flex items-center gap-2"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> Usuń z dnia
-                    </button>
-                  </div>
-                )}
-              </div>
+              <React.Fragment key={slot.id}>
+                {slotEntries.map((entry) => renderMealCard(entry))}
+              </React.Fragment>
             );
-          })
-        )}
+          }
 
-        {dayEntries.length > 0 && (
-          <button
-            type="button"
-            onClick={() => onOpenAddMeal()}
-            className="w-full py-3 rounded-[20px] border border-dashed border-[#C9C4B7] bg-[#FAF8F3] hover:bg-white text-xs font-bold text-[#2C3730] flex items-center justify-center gap-1.5 transition"
-          >
-            <Plus className="w-4 h-4 text-[#175941]" /> Dodaj posiłek lub przekąskę
-          </button>
-        )}
+          return (
+            <button
+              key={slot.id}
+              type="button"
+              onClick={() => onOpenAddMeal(slot.id)}
+              className="w-full text-left bg-white/85 hover:bg-white rounded-[22px] p-3.5 border border-dashed border-[#D6D1C4] shadow-[0_2px_10px_rgba(20,45,32,0.02)] flex items-center gap-3.5 active:scale-[0.99] transition"
+            >
+              <div className="w-[56px] h-[56px] rounded-[16px] bg-[#EEF5EE] text-[#175941] flex items-center justify-center shrink-0">
+                <Plus className="w-6 h-6 stroke-[2.4]" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[12.5px] font-medium text-[#6E7771]">
+                  {slot.name} · {slot.defaultTime}
+                </div>
+                <div className="text-[15px] font-extrabold text-[#16231B] leading-snug mt-0.5">
+                  Dodaj {slot.name.toLowerCase()}
+                </div>
+                <div className="text-[12px] text-[#7A847E] mt-0.5">
+                  Kliknij, aby wybrać przepis lub produkt
+                </div>
+              </div>
+              <span className="px-3 py-1.5 rounded-xl bg-[#F2EFE8] text-[#175941] text-xs font-extrabold shrink-0">
+                Dodaj
+              </span>
+            </button>
+          );
+        })}
+
+        {extraEntries.map((entry) => renderMealCard(entry))}
+
+        <button
+          type="button"
+          onClick={() => onOpenAddMeal()}
+          className="w-full py-3 rounded-[20px] border border-dashed border-[#C9C4B7] bg-[#FAF8F3] hover:bg-white text-xs font-bold text-[#2C3730] flex items-center justify-center gap-1.5 transition"
+        >
+          <Plus className="w-4 h-4 text-[#175941]" /> Dodaj posiłek lub przekąskę
+        </button>
       </div>
 
       {/* Quick weight modal */}
@@ -499,9 +588,30 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 max="300"
                 value={weightInput}
                 onChange={(e) => setWeightInput(e.target.value)}
+                placeholder="np. 85.0"
                 className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2.5 text-lg font-extrabold text-[#16231B]"
               />
             </div>
+            {weightPreviewTargets && (
+              <div className="bg-[#EEF7EA] border border-[#D4E9CB] rounded-xl p-2.5 text-[11px] text-[#1A4D33]">
+                {willBeLatestWeight ? (
+                  <>
+                    <div className="font-bold">Nowy cel dla tej wagi (odchudzanie):</div>
+                    <div className="font-extrabold mt-0.5">
+                      {weightPreviewTargets.targetKcal} kcal · B {weightPreviewTargets.targetProtein}
+                      g · T {weightPreviewTargets.targetFat}g · W {weightPreviewTargets.targetCarbs}
+                      g
+                    </div>
+                  </>
+                ) : (
+                  <div>
+                    Wpis archiwalny zapisze się w historii. Aktualne cele pozostaną liczone z
+                    najnowszej wagi ({latestWeight ? formatPlNumber(latestWeight.weightKg, 1) : ''}{' '}
+                    kg).
+                  </div>
+                )}
+              </div>
+            )}
             <div>
               <label className="block text-xs font-bold text-[#2D3831] mb-1">
                 Notatka (opcjonalnie)

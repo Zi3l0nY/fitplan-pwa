@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   loadDatabase,
   mergeCatalogIntoDb,
   requestPersistentStorage,
-  saveDatabase
+  saveDatabase,
+  stampDatabaseMutation
 } from './db/storage';
 import {
   AppDatabase,
@@ -14,8 +15,25 @@ import {
   TabId,
   UserSettings
 } from './types';
-import { addDaysISO, calcEntryMacros, calcRecipeMacros, makeId, toISODate } from './utils/nutrition';
-import { Header } from './components/Header';
+import {
+  addDaysISO,
+  applyAutoTargetsIfEnabled,
+  calcEntryMacros,
+  calcRecipeMacros,
+  makeId,
+  toISODate
+} from './utils/nutrition';
+import {
+  loadLocalConfig,
+  loadPendingAiQueue,
+  LocalIntegrationConfig,
+  PendingAiRequest,
+  saveLocalConfig,
+  savePendingAiQueue
+} from './utils/localSecrets';
+import { syncWithGithubGist } from './utils/githubSync';
+import { AiRecipeProposal } from './utils/recipeAssistant';
+import { Header, SyncUiStatus } from './components/Header';
 import { BottomNav } from './components/BottomNav';
 import { TodayView } from './components/TodayView';
 import { PlanView } from './components/PlanView';
@@ -29,6 +47,7 @@ import { ProductEditorModal } from './components/ProductEditorModal';
 import { SettingsModal } from './components/SettingsModal';
 import { CateringMenuModal } from './components/CateringMenuModal';
 import { BulkSwapProductModal } from './components/BulkSwapProductModal';
+import { RecipeAiModal } from './components/RecipeAiModal';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -42,9 +61,34 @@ export const App: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState<string>(todayIso);
   const [isPersistentStorage, setIsPersistentStorage] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [integrationConfig, setIntegrationConfig] = useState<LocalIntegrationConfig>(() =>
+    loadLocalConfig()
+  );
+  const [pendingAiQueue, setPendingAiQueue] = useState<PendingAiRequest[]>(() =>
+    loadPendingAiQueue()
+  );
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
+
+  const dbRef = useRef<AppDatabase | null>(null);
+  const configRef = useRef<LocalIntegrationConfig>(integrationConfig);
+  const syncInFlightRef = useRef(false);
+  const syncDebounceRef = useRef<number | null>(null);
+  const initialSyncTriggeredRef = useRef(false);
+
+  dbRef.current = db;
+  configRef.current = integrationConfig;
 
   // Modals state
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aiModalState, setAiModalState] = useState<{
+    open: boolean;
+    recipe?: Recipe | null;
+  }>({ open: false });
   const [detailState, setDetailState] = useState<{
     recipe: Recipe;
     entry?: PlannedMealEntry;
@@ -74,18 +118,152 @@ export const App: React.FC = () => {
       e.preventDefault();
       setInstallPrompt(e as BeforeInstallPromptEvent);
     };
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
-    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
   }, []);
+
+  const handleSaveIntegrationConfig = useCallback((next: LocalIntegrationConfig) => {
+    setIntegrationConfig(next);
+    configRef.current = next;
+    saveLocalConfig(next);
+  }, []);
+
+  const handleUpdatePendingAiQueue = useCallback((next: PendingAiRequest[]) => {
+    setPendingAiQueue(next);
+    savePendingAiQueue(next);
+  }, []);
+
+  const runGithubSync = useCallback(
+    async (overrideConfig?: LocalIntegrationConfig) => {
+      const cfg = overrideConfig ?? configRef.current;
+      const currentDb = dbRef.current;
+      if (!currentDb || !cfg.githubToken.trim()) return;
+      if (syncInFlightRef.current) return;
+
+      syncInFlightRef.current = true;
+      setIsSyncing(true);
+      setSyncError(null);
+
+      try {
+        const res = await syncWithGithubGist(currentDb, cfg.githubToken, cfg.gistId);
+        if (res.localUpdated) {
+          dbRef.current = res.mergedDb;
+          setDb(res.mergedDb);
+          void saveDatabase(res.mergedDb);
+        }
+        const updatedCfg: LocalIntegrationConfig = {
+          ...cfg,
+          gistId: res.gistId,
+          lastSyncedAt: res.syncedAt
+        };
+        handleSaveIntegrationConfig(updatedCfg);
+        setSyncFeedback(res.message);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Błąd synchronizacji GitHub Gist.';
+        setSyncError(msg);
+        setSyncFeedback(msg);
+      } finally {
+        syncInFlightRef.current = false;
+        setIsSyncing(false);
+      }
+    },
+    [handleSaveIntegrationConfig]
+  );
+
+  const scheduleAutoSync = useCallback(() => {
+    const cfg = configRef.current;
+    if (!cfg.autoSyncEnabled || !cfg.githubToken.trim()) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+    if (syncDebounceRef.current) {
+      window.clearTimeout(syncDebounceRef.current);
+    }
+    syncDebounceRef.current = window.setTimeout(() => {
+      void runGithubSync();
+    }, 3500);
+  }, [runGithubSync]);
+
+  // Initial startup sync once DB loads
+  useEffect(() => {
+    if (!db || initialSyncTriggeredRef.current) return;
+    initialSyncTriggeredRef.current = true;
+    const cfg = configRef.current;
+    if (cfg.autoSyncEnabled && cfg.githubToken.trim() && navigator.onLine) {
+      void runGithubSync();
+    }
+  }, [db, runGithubSync]);
+
+  // Auto-sync when Wi-Fi / internet reconnects
+  useEffect(() => {
+    if (!isOnline || !dbRef.current) return;
+    const cfg = configRef.current;
+    if (cfg.autoSyncEnabled && cfg.githubToken.trim()) {
+      void runGithubSync();
+    }
+  }, [isOnline, runGithubSync]);
+
+  // Auto-sync when returning to the app after >60s
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') return;
+      const cfg = configRef.current;
+      if (!cfg.autoSyncEnabled || !cfg.githubToken.trim() || !navigator.onLine) return;
+      const last = cfg.lastSyncedAt ?? 0;
+      if (Date.now() - last > 60_000) {
+        void runGithubSync();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [runGithubSync]);
 
   const updateDb = (updater: (prev: AppDatabase) => AppDatabase) => {
     setDb((prev) => {
       if (!prev) return prev;
-      const next = updater(prev);
+      const rawNext = updater(prev);
+      const next = stampDatabaseMutation(prev, rawNext);
+      dbRef.current = next;
       void saveDatabase(next);
+      scheduleAutoSync();
       return next;
     });
   };
+
+  const handleApplyAiProposal = (proposal: AiRecipeProposal) => {
+    updateDb((prev) => {
+      const nextProducts =
+        proposal.newProducts.length > 0
+          ? [...proposal.newProducts, ...prev.products]
+          : prev.products;
+      const exists = prev.recipes.some((r) => r.id === proposal.afterRecipe.id);
+      const nextRecipes = exists
+        ? prev.recipes.map((r) => (r.id === proposal.afterRecipe.id ? proposal.afterRecipe : r))
+        : [proposal.afterRecipe, ...prev.recipes];
+      return {
+        ...prev,
+        products: nextProducts,
+        recipes: nextRecipes
+      };
+    });
+  };
+
+  const syncStatus: SyncUiStatus = useMemo(() => {
+    if (!integrationConfig.githubToken.trim()) return 'unconfigured';
+    if (isSyncing) return 'syncing';
+    if (!isOnline) return 'offline';
+    if (syncError) return 'error';
+    if (integrationConfig.lastSyncedAt) return 'synced';
+    return 'idle';
+  }, [integrationConfig.githubToken, integrationConfig.lastSyncedAt, isSyncing, isOnline, syncError]);
 
   useEffect(() => {
     if (db?.settings.appName) {
@@ -129,6 +307,31 @@ export const App: React.FC = () => {
     return unchecked;
   }, [db, todayIso, recipesMap]);
 
+  const handleSaveWeight = (date: string, weightKg: number, note?: string) => {
+    updateDb((prev) => {
+      const others = prev.weights.filter((w) => w.date !== date);
+      const nextWeights = [...others, { date, weightKg, note }];
+      const nextSettings = applyAutoTargetsIfEnabled(prev.settings, nextWeights);
+      return {
+        ...prev,
+        weights: nextWeights,
+        settings: nextSettings
+      };
+    });
+  };
+
+  const handleDeleteWeight = (date: string) => {
+    updateDb((prev) => {
+      const nextWeights = prev.weights.filter((w) => w.date !== date);
+      const nextSettings = applyAutoTargetsIfEnabled(prev.settings, nextWeights);
+      return {
+        ...prev,
+        weights: nextWeights,
+        settings: nextSettings
+      };
+    });
+  };
+
   if (!db) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F6F4EE] text-[#14533C] font-bold text-sm">
@@ -143,6 +346,14 @@ export const App: React.FC = () => {
         <Header
           appName={db.settings.appName}
           onOpenSettings={() => setSettingsOpen(true)}
+          syncStatus={syncStatus}
+          syncTooltip={
+            syncError ||
+            (integrationConfig.lastSyncedAt
+              ? `Zsynchronizowano: ${new Date(integrationConfig.lastSyncedAt).toLocaleTimeString('pl-PL')}`
+              : 'Kliknij, aby zsynchronizować przez GitHub Gist')
+          }
+          onTriggerSync={() => void runGithubSync()}
         />
 
         <main className="flex-1">
@@ -180,12 +391,8 @@ export const App: React.FC = () => {
                   entries: prev.entries.filter((e) => e.id !== entryId)
                 }))
               }
-              onSaveWeight={(date, weightKg, note) =>
-                updateDb((prev) => {
-                  const others = prev.weights.filter((w) => w.date !== date);
-                  return { ...prev, weights: [...others, { date, weightKg, note }] };
-                })
-              }
+              onSaveWeight={handleSaveWeight}
+              onOpenSettings={() => setSettingsOpen(true)}
             />
           )}
 
@@ -363,6 +570,8 @@ export const App: React.FC = () => {
               onCreateProduct={() => setProductEditorState({ open: true, product: null })}
               onEditProduct={(product) => setProductEditorState({ open: true, product })}
               onOpenBulkSwap={() => setBulkSwapOpen(true)}
+              onOpenAiAssistant={() => setAiModalState({ open: true, recipe: null })}
+              pendingAiCount={pendingAiQueue.length}
             />
           )}
 
@@ -374,18 +583,9 @@ export const App: React.FC = () => {
               entries={db.entries}
               recipesMap={recipesMap}
               productsMap={productsMap}
-              onSaveWeight={(date, weightKg, note) =>
-                updateDb((prev) => {
-                  const others = prev.weights.filter((w) => w.date !== date);
-                  return { ...prev, weights: [...others, { date, weightKg, note }] };
-                })
-              }
-              onDeleteWeight={(date) =>
-                updateDb((prev) => ({
-                  ...prev,
-                  weights: prev.weights.filter((w) => w.date !== date)
-                }))
-              }
+              onSaveWeight={handleSaveWeight}
+              onDeleteWeight={handleDeleteWeight}
+              onOpenSettings={() => setSettingsOpen(true)}
             />
           )}
         </main>
@@ -423,6 +623,7 @@ export const App: React.FC = () => {
             setAddMealState({ open: true, slotId: entry.slotId, replacingEntry: entry })
           }
           onEditRecipe={(recipe) => setRecipeEditorState({ open: true, recipe })}
+          onAiEditRecipe={(recipe) => setAiModalState({ open: true, recipe })}
           onPlanRecipe={(recipe) =>
             setAddMealState({ open: true, preselectedRecipe: recipe })
           }
@@ -548,20 +749,51 @@ export const App: React.FC = () => {
         />
       )}
 
+      {/* Hybrid AI Recipe Assistant Modal */}
+      {aiModalState.open && (
+        <RecipeAiModal
+          initialRecipe={aiModalState.recipe}
+          recipes={db.recipes}
+          products={db.products}
+          productsMap={productsMap}
+          integrationConfig={integrationConfig}
+          isOnline={isOnline}
+          pendingQueue={pendingAiQueue}
+          onUpdatePendingQueue={handleUpdatePendingAiQueue}
+          onApplyProposal={handleApplyAiProposal}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onClose={() => setAiModalState({ open: false })}
+        />
+      )}
+
       {/* Settings & Backup Modal */}
       {settingsOpen && (
         <SettingsModal
           db={db}
           isPersistentStorage={isPersistentStorage}
           canInstallPwa={Boolean(installPrompt)}
+          integrationConfig={integrationConfig}
+          isSyncing={isSyncing}
+          syncFeedback={syncFeedback}
           onTriggerInstallPwa={async () => {
             if (!installPrompt) return;
             await installPrompt.prompt();
             setInstallPrompt(null);
           }}
+          onSaveIntegrationConfig={handleSaveIntegrationConfig}
+          onTriggerSyncNow={runGithubSync}
           onClose={() => setSettingsOpen(false)}
-          onSaveSettings={(nextSettings: UserSettings) =>
-            updateDb((prev) => ({ ...prev, settings: nextSettings }))
+          onSaveSettings={(nextSettings: UserSettings, initialWeightKg?: number) =>
+            updateDb((prev) => {
+              let nextWeights = prev.weights;
+              if (initialWeightKg && initialWeightKg > 20 && initialWeightKg < 350) {
+                const rounded = Math.round(initialWeightKg * 10) / 10;
+                const others = prev.weights.filter((w) => w.date !== todayIso);
+                nextWeights = [...others, { date: todayIso, weightKg: rounded }];
+              }
+              const syncedSettings = applyAutoTargetsIfEnabled(nextSettings, nextWeights);
+              return { ...prev, settings: syncedSettings, weights: nextWeights };
+            })
           }
           onFullRestore={(incoming) => {
             void saveDatabase(incoming);

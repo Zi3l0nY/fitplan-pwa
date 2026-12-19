@@ -1,12 +1,23 @@
 import React from 'react';
-import { Settings } from 'lucide-react';
+import { Cloud, CloudOff, RefreshCw, Settings } from 'lucide-react';
+
+export type SyncUiStatus = 'unconfigured' | 'idle' | 'syncing' | 'synced' | 'error' | 'offline';
 
 interface HeaderProps {
   appName: string;
   onOpenSettings: () => void;
+  syncStatus?: SyncUiStatus;
+  syncTooltip?: string;
+  onTriggerSync?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ appName, onOpenSettings }) => {
+export const Header: React.FC<HeaderProps> = ({
+  appName,
+  onOpenSettings,
+  syncStatus = 'unconfigured',
+  syncTooltip,
+  onTriggerSync
+}) => {
   return (
     <header className="flex items-center justify-between pt-3 pb-2 px-4">
       <div className="flex items-center gap-2">
@@ -35,14 +46,50 @@ export const Header: React.FC<HeaderProps> = ({ appName, onOpenSettings }) => {
         </span>
       </div>
 
-      <button
-        type="button"
-        onClick={onOpenSettings}
-        aria-label="Ustawienia"
-        className="w-10 h-10 rounded-full border border-[#CFCAC0] bg-[#FAF8F3] flex items-center justify-center text-[#2B352E] active:scale-95 transition"
-      >
-        <Settings className="w-5 h-5 stroke-[1.9]" />
-      </button>
+      <div className="flex items-center gap-2">
+        {syncStatus !== 'unconfigured' && onTriggerSync && (
+          <button
+            type="button"
+            onClick={onTriggerSync}
+            disabled={syncStatus === 'syncing'}
+            title={syncTooltip || 'Synchronizuj przez GitHub Gist'}
+            aria-label="Synchronizuj"
+            className={`h-10 px-2.5 rounded-full border flex items-center gap-1.5 text-[11px] font-bold active:scale-95 transition ${
+              syncStatus === 'error'
+                ? 'border-rose-300 bg-rose-50 text-rose-700'
+                : syncStatus === 'offline'
+                  ? 'border-amber-300 bg-amber-50 text-amber-800'
+                  : 'border-[#CFCAC0] bg-[#FAF8F3] text-[#155E42]'
+            }`}
+          >
+            {syncStatus === 'syncing' ? (
+              <RefreshCw className="w-4 h-4 animate-spin" />
+            ) : syncStatus === 'offline' ? (
+              <CloudOff className="w-4 h-4" />
+            ) : (
+              <Cloud className="w-4 h-4" />
+            )}
+            <span className="hidden xs:inline">
+              {syncStatus === 'syncing'
+                ? 'Sync...'
+                : syncStatus === 'offline'
+                  ? 'Offline'
+                  : syncStatus === 'error'
+                    ? 'Błąd'
+                    : 'Sync'}
+            </span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          aria-label="Ustawienia"
+          className="w-10 h-10 rounded-full border border-[#CFCAC0] bg-[#FAF8F3] flex items-center justify-center text-[#2B352E] active:scale-95 transition"
+        >
+          <Settings className="w-5 h-5 stroke-[1.9]" />
+        </button>
+      </div>
     </header>
   );
 };

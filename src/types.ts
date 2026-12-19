@@ -52,6 +52,7 @@ export interface Product {
   defaultUnitGrams?: number;
   sourceKind: SourceKind;
   incompleteMacros?: boolean;
+  updatedAt?: number;
 }
 
 export interface RecipeIngredient {
@@ -78,6 +79,7 @@ export interface Recipe {
   steps: string[];
   notes?: string;
   defaultBatchDays?: number;
+  updatedAt?: number;
 }
 
 export interface PlannedMealEntry {
@@ -98,12 +100,14 @@ export interface PlannedMealEntry {
   batchTotalDays?: number;
   isSurprise?: boolean;
   reducedForSurprise?: boolean;
+  updatedAt?: number;
 }
 
 export interface WeightEntry {
   date: string; // YYYY-MM-DD
   weightKg: number;
   note?: string;
+  updatedAt?: number;
 }
 
 export interface CustomShoppingItem {
@@ -112,6 +116,20 @@ export interface CustomShoppingItem {
   amountText?: string;
   category: ShopCategory;
   checked: boolean;
+  updatedAt?: number;
+}
+
+export interface BodyProfile {
+  sex: 'male' | 'female';
+  age: number;
+  heightCm: number;
+  activityFactor: number;
+  /** Daily calorie adjustment relative to TDEE (e.g. -500 for long-term fat loss) */
+  goalDeltaKcal: number;
+  /** When true, saving/deleting weight entries automatically recalculates kcal & macro targets */
+  autoAdaptTargets: boolean;
+  /** Becomes true once the user confirms their body profile */
+  configured: boolean;
 }
 
 export interface UserSettings {
@@ -121,9 +139,11 @@ export interface UserSettings {
   targetFat: number;
   targetCarbs: number;
   goalWeightKg?: number;
+  bodyProfile?: BodyProfile;
   mealSlots: MealSlotConfig[];
   /** Days of week (0=Sun..6=Sat) with Surprise treat + smaller dinner (default [3, 6] = Wed & Sat) */
   surpriseDaysOfWeek?: number[];
+  updatedAt?: number;
 }
 
 export interface AppDatabase {
@@ -135,4 +155,8 @@ export interface AppDatabase {
   weights: WeightEntry[];
   shoppingCheckedKeys: Record<string, boolean>;
   customShoppingItems: CustomShoppingItem[];
+  /** Epoch ms of last local modification (for cross-device Gist sync) */
+  lastModifiedAt?: number;
+  /** Soft-delete tombstones (key like "recipe:r_1" -> deletedAt ms) for safe multi-device merge */
+  deletedIds?: Record<string, number>;
 }

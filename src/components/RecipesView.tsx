@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRightLeft, Plus } from 'lucide-react';
+import { ArrowRightLeft, Plus, Sparkles } from 'lucide-react';
 import {
   MealSlotConfig,
   PrepFilter,
@@ -29,6 +29,8 @@ interface RecipesViewProps {
   onCreateProduct: () => void;
   onEditProduct: (product: Product) => void;
   onOpenBulkSwap: () => void;
+  onOpenAiAssistant: () => void;
+  pendingAiCount?: number;
 }
 
 export const RecipesView: React.FC<RecipesViewProps> = ({
@@ -40,7 +42,9 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
   onCreateRecipe,
   onCreateProduct,
   onEditProduct,
-  onOpenBulkSwap
+  onOpenBulkSwap,
+  onOpenAiAssistant,
+  pendingAiCount = 0
 }) => {
   const [subTab, setSubTab] = useState<'recipes' | 'products'>('recipes');
   const [search, setSearch] = useState('');
@@ -112,16 +116,29 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            onClick={onOpenAiAssistant}
+            title="Asystent AI — modyfikuj przepisy poleceniami tekstowymi (Offline + Gemini)"
+            className="relative px-3 py-2 rounded-full bg-[#124B38] hover:bg-[#175941] text-[12px] font-bold text-white flex items-center gap-1 active:scale-95 transition"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#A8E870]" /> AI
+            {pendingAiCount > 0 && (
+              <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-[#A8E870] text-[#124B38] text-[10px] font-extrabold">
+                {pendingAiCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
             onClick={onOpenBulkSwap}
             title="Masowa podmiana jednego produktu we wszystkich przepisach"
-            className="px-3 py-2 rounded-full border border-[#C8C3B7] bg-[#FAF9F5] hover:bg-white text-[12px] font-bold text-[#14533C] flex items-center gap-1 active:scale-95 transition"
+            className="px-2.5 py-2 rounded-full border border-[#C8C3B7] bg-[#FAF9F5] hover:bg-white text-[12px] font-bold text-[#14533C] flex items-center gap-1 active:scale-95 transition"
           >
-            <ArrowRightLeft className="w-3.5 h-3.5 stroke-[2.2]" /> Podmień składnik
+            <ArrowRightLeft className="w-3.5 h-3.5 stroke-[2.2]" /> Podmień
           </button>
           <button
             type="button"
             onClick={() => (subTab === 'recipes' ? onCreateRecipe() : onCreateProduct())}
-            className="px-4 py-2 rounded-full border border-[#C8C3B7] bg-[#FAF9F5] hover:bg-white text-[13.5px] font-bold text-[#1D2721] flex items-center gap-1 active:scale-95 transition"
+            className="px-3.5 py-2 rounded-full border border-[#C8C3B7] bg-[#FAF9F5] hover:bg-white text-[13px] font-bold text-[#1D2721] flex items-center gap-1 active:scale-95 transition"
           >
             <Plus className="w-4 h-4 stroke-[2.3]" /> Dodaj
           </button>

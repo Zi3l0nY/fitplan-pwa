@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Clock, Edit3, Flame, Plus, Trash2, Utensils, X } from 'lucide-react';
+import { Clock, Edit3, Flame, Plus, Sparkles, Trash2, Utensils, X } from 'lucide-react';
 import { MealSlotConfig, PlannedMealEntry, Product, Recipe } from '../types';
 import {
   calcProductMacros,
@@ -21,6 +21,7 @@ interface RecipeDetailModalProps {
   onDeleteEntry?: (entryId: string) => void;
   onSwapEntry?: (entry: PlannedMealEntry) => void;
   onEditRecipe?: (recipe: Recipe) => void;
+  onAiEditRecipe?: (recipe: Recipe) => void;
   onPlanRecipe?: (recipe: Recipe) => void;
 }
 
@@ -34,6 +35,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   onDeleteEntry,
   onSwapEntry,
   onEditRecipe,
+  onAiEditRecipe,
   onPlanRecipe
 }) => {
   const [servings, setServings] = useState<number>(entry ? entry.servings : 1);
@@ -268,9 +270,21 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                     onClose();
                     onEditRecipe(recipe);
                   }}
-                  className="px-4 py-2.5 rounded-xl bg-[#EFECE4] text-[#26302A] text-xs font-bold flex items-center gap-1.5"
+                  className="px-3.5 py-2.5 rounded-xl bg-[#EFECE4] text-[#26302A] text-xs font-bold flex items-center gap-1.5"
                 >
                   <Edit3 className="w-4 h-4" /> Edytuj
+                </button>
+              )}
+              {onAiEditRecipe && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onAiEditRecipe(recipe);
+                  }}
+                  className="px-3.5 py-2.5 rounded-xl bg-[#E4F4E9] text-[#14533C] text-xs font-bold flex items-center gap-1.5"
+                >
+                  <Sparkles className="w-4 h-4" /> AI
                 </button>
               )}
               {onPlanRecipe && (

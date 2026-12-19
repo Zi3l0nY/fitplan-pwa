@@ -202,7 +202,7 @@ export const CateringMenuModal: React.FC<CateringMenuModalProps> = ({
       // Base multiplier so regular meals match targetKcal
       const baseScale =
         rawRegularKcal > 0
-          ? Math.max(0.75, Math.min(1.75, Math.round((settings.targetKcal / rawRegularKcal) * 4) / 4))
+          ? Math.max(0.5, Math.min(1.75, Math.round((settings.targetKcal / rawRegularKcal) * 4) / 4))
           : 1;
 
       // On Surprise days: shrink dinner ("mniejsza kolacja") so dinner + surprise ≈ normal dinner!
@@ -510,7 +510,7 @@ export const CateringMenuModal: React.FC<CateringMenuModalProps> = ({
                               </span>
                             )}
                           </div>
-                          <div className="text-xs font-extrabold text-[#16231B] line-clamp-1">
+                          <div className="text-xs font-extrabold text-[#16231B] leading-snug">
                             {recipe.name}
                           </div>
                           <div className="text-[11px] font-medium text-[#3C4640]">
@@ -585,7 +585,7 @@ export const CateringMenuModal: React.FC<CateringMenuModalProps> = ({
                         sizeClass="w-11 h-11"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="text-xs font-extrabold text-[#16231B] truncate">
+                        <div className="text-xs font-extrabold text-[#16231B] leading-snug">
                           {item.name}
                         </div>
                         <div className="text-[11px] text-[#6B5A48] font-semibold">

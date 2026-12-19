@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Scale, Target, Trash2, TrendingDown } from 'lucide-react';
+import { Plus, Scale, Settings2, Sparkles, Target, Trash2, TrendingDown } from 'lucide-react';
 import {
   PlannedMealEntry,
   Product,
@@ -10,9 +10,11 @@ import {
 import {
   addDaysISO,
   calcEntryMacros,
+  calculateTargetsFromWeight,
   formatPlNumber,
   formatPolishLongDate,
   formatPolishShortDay,
+  getGoalDeltaLabel,
   round2,
   sumMacros
 } from '../utils/nutrition';
@@ -26,6 +28,7 @@ interface ProgressViewProps {
   productsMap: Map<string, Product>;
   onSaveWeight: (date: string, weightKg: number, note?: string) => void;
   onDeleteWeight: (date: string) => void;
+  onOpenSettings: () => void;
 }
 
 export const ProgressView: React.FC<ProgressViewProps> = ({
@@ -36,7 +39,8 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
   recipesMap,
   productsMap,
   onSaveWeight,
-  onDeleteWeight
+  onDeleteWeight,
+  onOpenSettings
 }) => {
   const sortedWeights = useMemo(
     () => [...weights].sort((a, b) => a.date.localeCompare(b.date)),
@@ -50,6 +54,16 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
   const [dateInput, setDateInput] = useState(todayIso);
   const [kgInput, setKgInput] = useState(latest ? String(latest.weightKg) : '');
   const [noteInput, setNoteInput] = useState('');
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  const parsedKgInput = Number(kgInput.replace(',', '.'));
+  const willBeLatest = !latest || dateInput >= latest.date;
+  const previewTargets = useMemo(() => {
+    const profile = settings.bodyProfile;
+    if (!profile?.autoAdaptTargets) return null;
+    if (!(parsedKgInput > 20 && parsedKgInput < 350)) return null;
+    return calculateTargetsFromWeight(parsedKgInput, profile);
+  }, [settings.bodyProfile, parsedKgInput]);
 
   // Last 7 days calorie intake bars
   const last7Days = useMemo(() => {
@@ -76,8 +90,16 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
     e.preventDefault();
     const val = Number(kgInput.replace(',', '.'));
     if (!dateInput || !(val > 20 && val < 350)) return;
-    onSaveWeight(dateInput, Math.round(val * 10) / 10, noteInput.trim() || undefined);
+    const rounded = Math.round(val * 10) / 10;
+    onSaveWeight(dateInput, rounded, noteInput.trim() || undefined);
     setNoteInput('');
+    if (settings.bodyProfile?.autoAdaptTargets && willBeLatest && previewTargets) {
+      setSavedNotice(
+        `Zapisano ${formatPlNumber(rounded, 1)} kg · Cele dopasowane: ${previewTargets.targetKcal} kcal (B ${previewTargets.targetProtein}g / T ${previewTargets.targetFat}g / W ${previewTargets.targetCarbs}g).`
+      );
+    } else {
+      setSavedNotice(`Zapisano pomiar ${formatPlNumber(rounded, 1)} kg w historii.`);
+    }
   };
 
   // Weight SVG chart coordinates
@@ -149,14 +171,46 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl p-3 border border-[#EAE6DC]">
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="bg-white rounded-2xl p-3 border border-[#EAE6DC] text-left hover:border-[#C8C3B7] transition"
+        >
           <div className="text-[11px] text-[#6B746E] flex items-center gap-1">
             <Target className="w-3.5 h-3.5 text-[#175941]" /> Cel wagi
           </div>
           <div className="text-lg font-extrabold text-[#16231B] mt-0.5">
             {settings.goalWeightKg ? `${formatPlNumber(settings.goalWeightKg, 1)} kg` : 'Ustaw'}
           </div>
+        </button>
+      </div>
+
+      {/* Auto-adapted calorie target info card */}
+      <div className="bg-white rounded-[22px] p-3.5 border border-[#EAE6DC] flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[11.5px] font-extrabold text-[#124B38] flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-[#175941]" />
+            {settings.bodyProfile?.autoAdaptTargets && latest
+              ? `Cele dopasowane do ${formatPlNumber(latest.weightKg, 1)} kg`
+              : 'Aktualny cel dzienny'}
+          </div>
+          <div className="text-xs font-extrabold text-[#16231B] mt-0.5">
+            {settings.targetKcal} kcal · B {settings.targetProtein}g · T {settings.targetFat}g · W{' '}
+            {settings.targetCarbs}g
+          </div>
+          {settings.bodyProfile && (
+            <div className="text-[11px] text-[#6B746E] mt-0.5">
+              {getGoalDeltaLabel(settings.bodyProfile.goalDeltaKcal)}
+            </div>
+          )}
         </div>
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="shrink-0 px-3 py-2 rounded-xl bg-[#F2EFE8] hover:bg-[#E7E3D9] text-[11px] font-bold text-[#1D2721] flex items-center gap-1"
+        >
+          <Settings2 className="w-3.5 h-3.5" /> Profil
+        </button>
       </div>
 
       {/* Weight Chart */}
@@ -296,6 +350,31 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
             <Plus className="w-3.5 h-3.5" /> Zapisz
           </button>
         </div>
+
+        {previewTargets && (
+          <div className="bg-[#EEF7EA] border border-[#D4E9CB] rounded-xl p-2.5 text-[11px] text-[#1A4D33]">
+            {willBeLatest ? (
+              <span>
+                Po zapisaniu cele automatycznie dopasują się do:{' '}
+                <strong>
+                  {previewTargets.targetKcal} kcal (B {previewTargets.targetProtein}g / T{' '}
+                  {previewTargets.targetFat}g / W {previewTargets.targetCarbs}g)
+                </strong>
+              </span>
+            ) : (
+              <span>
+                Starsza data — wpis trafi do historii dla odniesienia, a cele pozostaną liczone z
+                najnowszej wagi ({latest ? formatPlNumber(latest.weightKg, 1) : ''} kg).
+              </span>
+            )}
+          </div>
+        )}
+
+        {savedNotice && (
+          <div className="bg-[#DCF4C6] text-[#1A5632] rounded-xl p-2.5 text-[11px] font-bold">
+            {savedNotice}
+          </div>
+        )}
       </form>
 
       {/* Weight log history */}
@@ -305,11 +384,16 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           <p className="text-xs text-[#6B746E]">Brak zapisanych pomiarów.</p>
         ) : (
           <ul className="divide-y divide-[#F2EFE8]">
-            {[...sortedWeights].reverse().map((w) => (
+            {[...sortedWeights].reverse().map((w, idx) => (
               <li key={w.date} className="py-2 flex items-center justify-between">
                 <div>
-                  <div className="text-xs font-bold text-[#18221C]">
-                    {formatPolishLongDate(w.date)}
+                  <div className="text-xs font-bold text-[#18221C] flex items-center gap-1.5">
+                    <span>{formatPolishLongDate(w.date)}</span>
+                    {idx === 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#DCF4C6] text-[#1A5632] text-[9.5px] font-extrabold">
+                        Aktualna
+                      </span>
+                    )}
                   </div>
                   {w.note && <div className="text-[11px] text-[#6E7771]">{w.note}</div>}
                 </div>

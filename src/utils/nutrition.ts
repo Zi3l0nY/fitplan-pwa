@@ -1,11 +1,14 @@
 import {
+  BodyProfile,
   Macros,
   PlannedMealEntry,
   PrepFilter,
   Product,
   Recipe,
   RecipeGroup,
-  ShopCategory
+  ShopCategory,
+  UserSettings,
+  WeightEntry
 } from '../types';
 
 export const SHOP_CATEGORY_LABELS: Record<ShopCategory, string> = {
@@ -273,4 +276,91 @@ export async function compressImageFile(file: File, maxSize = 280): Promise<stri
 
 export function makeId(prefix = 'id'): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export const DEFAULT_BODY_PROFILE: BodyProfile = {
+  sex: 'male',
+  age: 30,
+  heightCm: 178,
+  activityFactor: 1.375,
+  goalDeltaKcal: -500,
+  autoAdaptTargets: true,
+  configured: false
+};
+
+export function getLatestWeightEntry(weights: WeightEntry[]): WeightEntry | undefined {
+  if (weights.length === 0) return undefined;
+  return [...weights].sort((a, b) => b.date.localeCompare(a.date))[0];
+}
+
+export interface CalculatedTargets {
+  bmr: number;
+  tdee: number;
+  targetKcal: number;
+  targetProtein: number;
+  targetFat: number;
+  targetCarbs: number;
+}
+
+/**
+ * Calculates daily kcal and macro targets from current body weight and metabolic profile
+ * using Mifflin-St Jeor formula. Protein is scaled for fat-loss muscle retention without
+ * over-shooting at higher starting weights.
+ */
+export function calculateTargetsFromWeight(
+  weightKg: number,
+  profile: BodyProfile
+): CalculatedTargets {
+  const w = Math.max(30, Math.min(300, weightKg));
+  const h = Math.max(120, Math.min(240, profile.heightCm || 178));
+  const a = Math.max(14, Math.min(100, profile.age || 30));
+  const act = profile.activityFactor || 1.375;
+  const delta = Number.isFinite(profile.goalDeltaKcal) ? profile.goalDeltaKcal : -500;
+
+  const bmr = Math.round(10 * w + 6.25 * h - 5 * a + (profile.sex === 'male' ? 5 : -161));
+  const tdee = Math.round(bmr * act);
+  const minSafeKcal = profile.sex === 'male' ? 1500 : 1300;
+  const targetKcal = Math.max(minSafeKcal, Math.round((tdee + delta) / 10) * 10);
+
+  // Protein: ~1.8 g/kg capped at 32% of daily kcal so it stays realistic during long-term fat loss
+  const targetProtein = Math.max(
+    70,
+    Math.min(Math.round(w * 1.8), Math.round((targetKcal * 0.32) / 4))
+  );
+  // Fat: 27% of kcal (min 40 g for hormonal health)
+  const targetFat = Math.max(40, Math.round((targetKcal * 0.27) / 9));
+  // Carbs: remaining calories
+  const targetCarbs = Math.max(
+    50,
+    Math.round((targetKcal - targetProtein * 4 - targetFat * 9) / 4)
+  );
+
+  return { bmr, tdee, targetKcal, targetProtein, targetFat, targetCarbs };
+}
+
+export function applyAutoTargetsIfEnabled(
+  settings: UserSettings,
+  weights: WeightEntry[]
+): UserSettings {
+  const profile = settings.bodyProfile;
+  if (!profile || !profile.autoAdaptTargets) return settings;
+  const latest = getLatestWeightEntry(weights);
+  if (!latest) return settings;
+
+  const calc = calculateTargetsFromWeight(latest.weightKg, profile);
+  return {
+    ...settings,
+    targetKcal: calc.targetKcal,
+    targetProtein: calc.targetProtein,
+    targetFat: calc.targetFat,
+    targetCarbs: calc.targetCarbs
+  };
+}
+
+export function getGoalDeltaLabel(goalDeltaKcal: number): string {
+  if (goalDeltaKcal <= -600) return `Szybsze odchudzanie (${goalDeltaKcal} kcal)`;
+  if (goalDeltaKcal <= -450) return `Odchudzanie długofalowe (${goalDeltaKcal} kcal)`;
+  if (goalDeltaKcal < 0) return `Spokojne odchudzanie (${goalDeltaKcal} kcal)`;
+  if (goalDeltaKcal === 0) return 'Utrzymanie wagi (0 kcal)';
+  return `Budowa masy (+${goalDeltaKcal} kcal)`;
 }
