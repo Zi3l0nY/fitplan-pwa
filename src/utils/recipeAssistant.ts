@@ -495,11 +495,14 @@ Wymagany schemat JSON:
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model.trim() || 'gemini-2.5-flash'
-  )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+  )}:generateContent`;
 
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': cleanKey
+    },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents: [{ role: 'user', parts: [{ text: JSON.stringify(userPayload) }] }],

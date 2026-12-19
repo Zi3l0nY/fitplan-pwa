@@ -670,7 +670,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 type="password"
                 value={geminiApiKey}
                 onChange={(e) => setGeminiApiKey(e.target.value)}
-                placeholder="AIza..."
+                placeholder="AQ.... lub AIza..."
                 autoComplete="off"
                 className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-mono"
               />
