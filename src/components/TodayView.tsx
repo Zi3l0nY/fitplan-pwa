@@ -399,16 +399,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
       )}
 
-      {/* Meals header */}
-      <div className="flex items-center justify-between pt-0.5">
-        <h2 className="text-[20px] font-extrabold tracking-tight text-[#16231B]">Co dziś jadłeś</h2>
-        {dayEntries.length > 0 && (
-          <span className="px-3 py-1 rounded-full bg-[#EAE6DC] text-[#3E4942] text-[12px] font-semibold">
-            {dayEntries.filter((e) => e.eaten).length} z {dayEntries.length} zjedzone
-          </span>
-        )}
-      </div>
-
       {/* Meal cards (default slots always visible + extra entries) */}
       <div className="space-y-3">
         {activeSlots.map((slot) => {
