@@ -1221,16 +1221,10 @@ KRYTYCZNE ZASADY DOKŁADNOŚCI DLA POLSKICH PRODUKTÓW:
 3. Zwróć WYŁĄCZNIE poprawny JSON (bez markdown i bez dodatkowego tekstu).
 4. Nazwy składników i tytułu mają być krótkie, naturalne po polsku i wiernie oddawać produkt podany przez użytkownika.
 5. Każdy składnik musi mieć realistyczne grams, kcal, protein, fat, carbs (zaokrąglone do 1 miejsca po przecinku; kcal jako liczba całkowita).
-6. STAŁA TABELA POLSKICH WAG PORCJI (używaj ZAWSZE, gdy użytkownik nie podał gramatury — gwarantuje powtarzalność wyniku):
-   - 1 kiełbaska paczkowana (np. Select / śląska cienka / z szynki z Biedronki/Lidla, paczka 450 g / 6 szt.): **75 g** (2 szt. = 150 g)
-   - 1 parówka klasyczna: **50 g**
-   - 1 plaster sera żółtego (Pilos / Gouda / High Protein): **20 g** (4 plastry = 80 g)
-   - 1 plaster szynki / wędliny: **20 g**
-   - 1 mała kromka weka / bułki paryskiej: **18 g** (5 małych kromek = 90 g)
-   - 1 standardowa kromka chleba: **35 g**; 1 kajzerka: **55 g**; 1 grahamka: **70 g**
-   - 1 jajko (M/L): **55 g**
-   - 1 łyżka ketchupu / musztardy / sosu: **15 g** (2 łyżki = 30 g)
-   - 1 łyżeczka masła / oleju: **5 g**; 1 łyżka oleju: **10 g**
+6. ORIENTACYJNE WAGI PORCJI (tylko jako punkt odniesienia, gdy brak zdjęcia, wagi i określenia wielkości — jeśli użytkownik podał gramaturę, markę/rozmiar opakowania, określenie typu „duża/mała/gruba/cienka” albo przesłał zdjęcie, ZAWSZE kieruj się opisem lub zdjęciem):
+   - typowa paczkowana kiełbaska (np. z szynki / cienka śląska): ~75 g; duża kiełbasa (np. z grilla): ~100–120 g; parówka: ~50 g
+   - plaster sera żółtego lub wędliny: ~20 g; mała kromka weka/bagietki: ~18–20 g; kromka chleba: ~35 g; kajzerka: ~55 g
+   - jajko M/L: ~55 g; łyżka sosu/ketchupu: ~15 g; łyżeczka masła/oleju: ~5 g; łyżka oleju: ~10 g
 7. Sprawdź spójność matematyczną: kcal każdego składnika musi być bliskie 4*protein + 9*fat + 4*carbs.
 8. Pole "note" to 1 krótkie zdanie po polsku: jakie założenie przyjęto (np. wagi sztuk/kromek lub który konkretny wariant produktu przyjęto).
 
