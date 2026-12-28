@@ -41,8 +41,8 @@ export const ShoppingTemplateModal: React.FC<ShoppingTemplateModalProps> = ({
   );
 
   const availableSlots = useMemo(() => {
-    const enabled = mealSlots.filter((s) => s.enabled);
-    return enabled.length > 0 ? enabled : mealSlots;
+    const enabled = mealSlots.filter((s) => s.enabled && s.id !== 'sweets');
+    return enabled.length > 0 ? enabled : mealSlots.filter((s) => s.id !== 'sweets');
   }, [mealSlots]);
 
   const nonSurpriseRecipes = useMemo(

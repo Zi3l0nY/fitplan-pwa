@@ -246,7 +246,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
           <FoodAvatar
             src={recipe?.image}
             alt={title}
-            group={recipe?.group || (entry.kind === 'product' ? 'gotowce' : 'inne')}
+            group={
+              recipe?.group ||
+              (entry.slotId === 'sweets'
+                ? 'niespodzianki'
+                : entry.kind === 'product'
+                  ? 'gotowce'
+                  : 'inne')
+            }
             sizeClass="w-[68px] h-[68px]"
           />
         </button>
@@ -586,45 +593,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
       </div>
 
-      {/* Fast logging action bar */}
-      <div className="grid grid-cols-3 gap-2">
-        <button
-          type="button"
-          onClick={() => onOpenAiMealLog()}
-          className="py-2.5 px-2.5 rounded-[18px] bg-[#124B38] text-white shadow-[0_4px_14px_rgba(18,75,56,0.18)] flex flex-col items-center justify-center gap-1 active:scale-[0.98] transition"
-        >
-          <Camera className="w-4 h-4 text-[#A8E870]" />
-          <div className="text-center leading-tight">
-            <div className="text-[12px] font-extrabold">Policz AI</div>
-            <div className="text-[9.5px] text-white/75 font-medium">Zdjęcie / opis</div>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onOpenBarcodeScanner()}
-          className="py-2.5 px-2.5 rounded-[18px] bg-white border border-[#D4E6D9] text-[#124B38] shadow-[0_2px_10px_rgba(20,45,32,0.03)] flex flex-col items-center justify-center gap-1 active:scale-[0.98] transition"
-        >
-          <ScanBarcode className="w-4 h-4 text-[#175941]" />
-          <div className="text-center leading-tight">
-            <div className="text-[12px] font-extrabold">Skanuj kod</div>
-            <div className="text-[9.5px] text-[#6E7771] font-medium">Biedronka / Lidl</div>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onOpenAddMeal()}
-          className="py-2.5 px-2.5 rounded-[18px] bg-white border border-[#E4DFD2] text-[#16231B] shadow-[0_2px_10px_rgba(20,45,32,0.03)] flex flex-col items-center justify-center gap-1 active:scale-[0.98] transition"
-        >
-          <Plus className="w-4 h-4 text-[#175941] stroke-[2.6]" />
-          <div className="text-center leading-tight">
-            <div className="text-[12px] font-extrabold">Z bazy</div>
-            <div className="text-[9.5px] text-[#6E7771] font-medium">Produkt / przepis</div>
-          </div>
-        </button>
-      </div>
-
       {/* Meals header */}
       <div className="flex items-center justify-between pt-0.5">
         <h2 className="text-[20px] font-extrabold tracking-tight text-[#16231B]">Co dziś jadłeś</h2>
@@ -639,16 +607,44 @@ export const TodayView: React.FC<TodayViewProps> = ({
       <div className="space-y-3">
         {activeSlots.map((slot) => {
           const slotEntries = dayEntries.filter((e) => e.slotId === slot.id);
+          const isSweetsSlot = slot.id === 'sweets';
 
           if (slotEntries.length > 0) {
             return (
               <React.Fragment key={slot.id}>
                 {slotEntries.map((entry) => renderMealCard(entry))}
+                {isSweetsSlot && (
+                  <div className="bg-white/80 rounded-[18px] px-3 py-2 border border-dashed border-[#E3D5C5] flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onOpenAddMeal(slot.id)}
+                      className="text-xs font-extrabold text-[#7A4B1E] flex items-center gap-1.5 active:scale-95 transition"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Dodaj kolejną słodkość
+                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onOpenAiMealLog(slot.id)}
+                        className="px-2 py-1 rounded-lg bg-[#124B38] text-[#A8E870] text-[11px] font-extrabold flex items-center gap-1 active:scale-95 transition"
+                      >
+                        <Camera className="w-3 h-3" /> AI
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenBarcodeScanner(slot.id)}
+                        className="px-2 py-1 rounded-lg bg-[#EEF5EE] text-[#175941] text-[11px] font-extrabold flex items-center gap-1 active:scale-95 transition"
+                      >
+                        <ScanBarcode className="w-3 h-3" /> Kod
+                      </button>
+                    </div>
+                  </div>
+                )}
               </React.Fragment>
             );
           }
 
-          const prevSlotEntries = yesterdayBySlot.get(slot.id);
+          const prevSlotEntries = isSweetsSlot ? undefined : yesterdayBySlot.get(slot.id);
           const prevTitle = prevSlotEntries?.[0]
             ? prevSlotEntries[0].recipeId
               ? recipesMap.get(prevSlotEntries[0].recipeId)?.name
@@ -660,7 +656,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
           return (
             <div
               key={slot.id}
-              className="bg-white/85 hover:bg-white rounded-[22px] p-3.5 border border-dashed border-[#D6D1C4] shadow-[0_2px_10px_rgba(20,45,32,0.02)] space-y-2 transition"
+              className={`bg-white/85 hover:bg-white rounded-[22px] p-3.5 border border-dashed shadow-[0_2px_10px_rgba(20,45,32,0.02)] space-y-2 transition ${
+                isSweetsSlot ? 'border-[#E2D0BC]' : 'border-[#D6D1C4]'
+              }`}
             >
               <div className="flex items-center gap-3">
                 <button
@@ -668,15 +666,23 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   onClick={() => onOpenAddMeal(slot.id)}
                   className="min-w-0 flex-1 text-left flex items-center gap-3 active:scale-[0.99] transition"
                 >
-                  <div className="w-[46px] h-[46px] rounded-[14px] bg-[#EEF5EE] text-[#175941] flex items-center justify-center shrink-0">
-                    <Plus className="w-5 h-5 stroke-[2.4]" />
+                  <div
+                    className={`w-[46px] h-[46px] rounded-[14px] flex items-center justify-center shrink-0 ${
+                      isSweetsSlot
+                        ? 'bg-[#FDF2E7] text-xl'
+                        : 'bg-[#EEF5EE] text-[#175941]'
+                    }`}
+                  >
+                    {isSweetsSlot ? '🍫' : <Plus className="w-5 h-5 stroke-[2.4]" />}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-[14.5px] font-extrabold text-[#16231B] leading-snug">
                       {slot.name}
                     </div>
                     <div className="text-[11.5px] text-[#7A847E] mt-0.5">
-                      Dodaj produkt, przepis lub policz AI
+                      {isSweetsSlot
+                        ? 'Opcjonalnie — zapisz, jeśli dziś były słodycze'
+                        : 'Dodaj produkt, przepis lub policz AI'}
                     </div>
                   </div>
                 </button>
@@ -688,6 +694,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     className="px-2.5 py-1.5 rounded-xl bg-[#124B38] text-[#A8E870] text-xs font-extrabold flex items-center gap-1 active:scale-95 transition"
                   >
                     <Camera className="w-3.5 h-3.5" /> AI
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenBarcodeScanner(slot.id)}
+                    aria-label={`Skanuj kod: ${slot.name}`}
+                    className="px-2 py-1.5 rounded-xl bg-[#EEF5EE] text-[#175941] text-xs font-extrabold flex items-center gap-1 active:scale-95 transition"
+                  >
+                    <ScanBarcode className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"

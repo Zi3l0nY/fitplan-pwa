@@ -45,14 +45,14 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
 
   const [date, setDate] = useState(replacingEntry?.date || initialDate);
   const [slotId, setSlotId] = useState(defaultSlot);
-  const [time, setTime] = useState(
+  const resolvedTime =
     replacingEntry?.time ||
-      enabledSlots.find((s) => s.id === defaultSlot)?.defaultTime ||
-      '13:30'
-  );
+    mealSlots.find((s) => s.id === slotId)?.defaultTime ||
+    '12:00';
   const [mode, setMode] = useState<'recipe' | 'product' | 'quick'>(() => {
     if (replacingEntry?.kind === 'product') return 'product';
     if (replacingEntry?.kind === 'quick') return 'quick';
+    if (!preselectedRecipe && !replacingEntry && initialSlotId === 'sweets') return 'product';
     return 'recipe';
   });
   const [query, setQuery] = useState('');
@@ -98,15 +98,25 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
 
   const handleSlotChange = (nextSlot: string) => {
     setSlotId(nextSlot);
-    const slotObj = mealSlots.find((s) => s.id === nextSlot);
-    if (slotObj) setTime(slotObj.defaultTime);
   };
 
   const filteredRecipes = useMemo(() => {
     if (preselectedRecipe) return [preselectedRecipe];
     const q = query.trim().toLowerCase();
     return recipes.filter((r) => {
-      if (filterBySlot && !r.mealTypes.includes(slotId)) return false;
+      if (filterBySlot) {
+        if (slotId === 'sweets') {
+          if (
+            !r.mealTypes.includes('sweets') &&
+            r.group !== 'niespodzianki' &&
+            r.group !== 'slodkie'
+          ) {
+            return false;
+          }
+        } else if (!r.mealTypes.includes(slotId)) {
+          return false;
+        }
+      }
       if (!q) return true;
       if (r.name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q)) return true;
       return r.ingredients.some((ing) =>
@@ -124,8 +134,15 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
             p.name.toLowerCase().includes(q) ||
             (p.brand && p.brand.toLowerCase().includes(q))
         );
-    return [...list].sort((a, b) => a.name.localeCompare(b.name, 'pl'));
-  }, [products, query]);
+    return [...list].sort((a, b) => {
+      if (slotId === 'sweets') {
+        const aSweet = a.category === 'sweets_snacks' ? 0 : 1;
+        const bSweet = b.category === 'sweets_snacks' ? 0 : 1;
+        if (aSweet !== bSweet) return aSweet - bSweet;
+      }
+      return a.name.localeCompare(b.name, 'pl');
+    });
+  }, [products, query, slotId]);
 
   const effectiveSelectedProduct = useMemo(() => {
     return (
@@ -143,7 +160,7 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
           id: makeId('entry'),
           date,
           slotId,
-          time,
+          time: resolvedTime,
           kind: 'recipe',
           recipeId: recipe.id,
           servings,
@@ -164,7 +181,7 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
           id: makeId('entry'),
           date,
           slotId,
-          time,
+          time: resolvedTime,
           kind: 'product',
           productId: prod.id,
           grams: productGrams,
@@ -187,7 +204,7 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
           id: makeId('entry'),
           date,
           slotId,
-          time,
+          time: resolvedTime,
           kind: 'quick',
           customTitle: quickTitle.trim(),
           servings: 1,
@@ -222,15 +239,15 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
         </div>
 
         <div className="p-4 space-y-3 overflow-y-auto">
-          {/* Date, Slot & Time */}
-          <div className="bg-white rounded-2xl p-3 border border-[#EAE6DC] grid grid-cols-3 gap-2">
+          {/* Date & Slot */}
+          <div className="bg-white rounded-2xl p-3 border border-[#EAE6DC] grid grid-cols-2 gap-2.5">
             <div>
               <label className="block text-[11px] font-bold text-[#6B746E] mb-1">Dzień</label>
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2 py-1.5 text-xs font-semibold"
+                className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2.5 py-1.5 text-xs font-semibold"
               />
             </div>
             <div>
@@ -246,15 +263,6 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
                   </option>
                 ))}
               </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-[#6B746E] mb-1">Godzina</label>
-              <input
-                type="time"
-                value={time.length === 4 ? `0${time}` : time}
-                onChange={(e) => setTime(e.target.value.replace(/^0/, ''))}
-                className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-2 py-1.5 text-xs font-semibold"
-              />
             </div>
           </div>
 

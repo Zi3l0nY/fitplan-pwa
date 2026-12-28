@@ -87,6 +87,29 @@ export async function requestPersistentStorage(): Promise<boolean> {
   return false;
 }
 
+const SWEETS_MEAL_SLOT = {
+  id: 'sweets',
+  name: 'Słodycze',
+  defaultTime: '21:00',
+  codePrefix: 'C',
+  enabled: true
+} as const;
+
+function ensureRequiredMealSlots(
+  settings: AppDatabase['settings']
+): { settings: AppDatabase['settings']; changed: boolean } {
+  if (settings.mealSlots.some((s) => s.id === 'sweets')) {
+    return { settings, changed: false };
+  }
+  return {
+    settings: {
+      ...settings,
+      mealSlots: [...settings.mealSlots, { ...SWEETS_MEAL_SLOT }]
+    },
+    changed: true
+  };
+}
+
 /**
  * Automatically injects newly added SEED_PRODUCTS and SEED_RECIPES from code updates
  * without overwriting user-edited recipes, daily meal entries, or weight logs.
@@ -295,6 +318,14 @@ function upgradeAndSyncSeedCatalog(db: AppDatabase): { db: AppDatabase; changed:
   }
   if (!nextFridgeItems) {
     nextFridgeItems = [];
+    changed = true;
+  }
+
+  // v9 migration & safeguard: always ensure the optional "Słodycze" slot exists below Kolacja
+  // (users can toggle `enabled: false` in Settings, but older Gist/DB payloads must not erase it)
+  const ensuredSlots = ensureRequiredMealSlots(nextSettings);
+  if (ensuredSlots.changed) {
+    nextSettings = ensuredSlots.settings;
     changed = true;
   }
 
@@ -658,9 +689,15 @@ export function mergeDatabasesForSync(
   const localSettingsTs = local.settings.updatedAt ?? 0;
   const remoteSettingsTs = remote.settings?.updatedAt ?? 0;
   const useRemoteSettings = Boolean(remote.settings) && remoteSettingsTs > localSettingsTs;
-  const mergedSettings = useRemoteSettings ? remote.settings : local.settings;
-  const settingsChangedLocal = useRemoteSettings;
-  const settingsChangedRemote = localSettingsTs > remoteSettingsTs;
+  const rawMergedSettings = useRemoteSettings ? remote.settings : local.settings;
+  const ensuredMergedSlots = ensureRequiredMealSlots(rawMergedSettings);
+  const mergedSettings = ensuredMergedSlots.settings;
+  const settingsChangedLocal =
+    useRemoteSettings ||
+    (ensuredMergedSlots.changed && !local.settings.mealSlots.some((s) => s.id === 'sweets'));
+  const settingsChangedRemote =
+    localSettingsTs > remoteSettingsTs ||
+    (ensuredMergedSlots.changed && !(remote.settings?.mealSlots ?? []).some((s) => s.id === 'sweets'));
 
   const localMod = local.lastModifiedAt ?? 0;
   const remoteMod = remote.lastModifiedAt ?? 0;

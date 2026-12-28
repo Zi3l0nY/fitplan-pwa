@@ -7,7 +7,7 @@ import {
 } from '../types';
 import { DEFAULT_BODY_PROFILE } from '../utils/nutrition';
 
-export const CURRENT_DB_VERSION = 8;
+export const CURRENT_DB_VERSION = 9;
 
 export const DEFAULT_MEAL_SLOTS: MealSlotConfig[] = [
   { id: 'breakfast', name: 'Śniadanie', defaultTime: '09:00', codePrefix: 'S', enabled: true },
@@ -20,7 +20,8 @@ export const DEFAULT_MEAL_SLOTS: MealSlotConfig[] = [
   },
   { id: 'lunch', name: 'Obiad', defaultTime: '14:00', codePrefix: 'O', enabled: true },
   { id: 'snack', name: 'Podwieczorek', defaultTime: '17:00', codePrefix: 'P', enabled: false },
-  { id: 'dinner', name: 'Kolacja', defaultTime: '19:30', codePrefix: 'K', enabled: true }
+  { id: 'dinner', name: 'Kolacja', defaultTime: '19:30', codePrefix: 'K', enabled: true },
+  { id: 'sweets', name: 'Słodycze', defaultTime: '21:00', codePrefix: 'C', enabled: true }
 ];
 
 export const SEED_PRODUCTS: Product[] = [

@@ -464,7 +464,10 @@ export const ShoppingView: React.FC<ShoppingViewProps> = ({
       plannedKcal += calcEntryMacros(e, recipesMap, productsMap).kcal;
     }
     const remainingKcal = Math.max(0, Math.round(targetKcal - plannedKcal));
-    const enabledCount = Math.max(1, mealSlots.filter((s) => s.enabled).length);
+    const enabledCount = Math.max(
+      1,
+      mealSlots.filter((s) => s.enabled && s.id !== 'sweets').length
+    );
     const standardMealKcal = Math.round(targetKcal / enabledCount);
     // If remaining daily kcal is tighter than a standard meal, cap the AI meal to what's left today!
     const targetMealKcal =

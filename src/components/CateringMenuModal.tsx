@@ -78,8 +78,8 @@ export const CateringMenuModal: React.FC<CateringMenuModalProps> = ({
   };
 
   const activeSlots = useMemo(() => {
-    const en = settings.mealSlots.filter((s) => s.enabled);
-    return en.length > 0 ? en : settings.mealSlots;
+    const en = settings.mealSlots.filter((s) => s.enabled && s.id !== 'sweets');
+    return en.length > 0 ? en : settings.mealSlots.filter((s) => s.id !== 'sweets');
   }, [settings.mealSlots]);
 
   // Compute last-eaten date map for smart diversity rotation
