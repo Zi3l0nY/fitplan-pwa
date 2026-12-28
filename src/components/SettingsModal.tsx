@@ -27,6 +27,7 @@ import { DEFAULT_GEMINI_MODEL, LocalIntegrationConfig } from '../utils/localSecr
 
 interface SettingsModalProps {
   db: AppDatabase;
+  initialOpenSection?: string;
   isPersistentStorage: boolean;
   canInstallPwa: boolean;
   integrationConfig: LocalIntegrationConfig;
@@ -44,6 +45,7 @@ interface SettingsModalProps {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   db,
+  initialOpenSection,
   isPersistentStorage,
   canInstallPwa,
   integrationConfig,
@@ -74,6 +76,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [surpriseDays, setSurpriseDays] = useState<number[]>(
     settings.surpriseDaysOfWeek ?? [3, 6]
   );
+  const [showLegacyPlannerShopping, setShowLegacyPlannerShopping] = useState<boolean>(
+    settings.showLegacyPlannerShopping !== false
+  );
 
   // Body profile & auto-adaptation state
   const [autoAdaptTargets, setAutoAdaptTargets] = useState(initialProfile.autoAdaptTargets);
@@ -96,7 +101,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   );
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(() =>
+    initialOpenSection ? { [initialOpenSection]: true } : {}
+  );
 
   const toggleSection = (key: string) => {
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -251,7 +258,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         goalWeightKg: goalWeightKg ? Number(goalWeightKg.replace(',', '.')) : undefined,
         bodyProfile: liveProfile,
         mealSlots,
-        surpriseDaysOfWeek: surpriseDays
+        surpriseDaysOfWeek: surpriseDays,
+        showLegacyPlannerShopping
       },
       shouldSaveNewWeight ? parsedCurrentWeight : undefined
     );
@@ -287,32 +295,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             'personalization',
             'Personalizacja',
             <SlidersHorizontal className="w-4 h-4" />,
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-[11px] font-bold text-[#6B746E] mb-1">
-                  Nazwa aplikacji w logo
-                </label>
-                <input
-                  type="text"
-                  value={appName}
-                  onChange={(e) => setAppName(e.target.value)}
-                  placeholder="np. FitKuba"
-                  className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-extrabold"
-                />
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-[#6B746E] mb-1">
+                    Nazwa aplikacji w logo
+                  </label>
+                  <input
+                    type="text"
+                    value={appName}
+                    onChange={(e) => setAppName(e.target.value)}
+                    placeholder="np. FitKuba"
+                    className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-extrabold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-[#6B746E] mb-1">
+                    Docelowa waga (kg)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={goalWeightKg}
+                    onChange={(e) => setGoalWeightKg(e.target.value)}
+                    placeholder="np. 80.0"
+                    className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-extrabold"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-[#6B746E] mb-1">
-                  Docelowa waga (kg)
-                </label>
+              <label className="flex items-start gap-2.5 bg-[#F6F4EE] rounded-xl p-2.5 border border-[#E2DDD1] cursor-pointer">
                 <input
-                  type="number"
-                  step="0.1"
-                  value={goalWeightKg}
-                  onChange={(e) => setGoalWeightKg(e.target.value)}
-                  placeholder="np. 80.0"
-                  className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-extrabold"
+                  type="checkbox"
+                  checked={showLegacyPlannerShopping}
+                  onChange={(e) => setShowLegacyPlannerShopping(e.target.checked)}
+                  className="mt-0.5 accent-[#124B38]"
                 />
-              </div>
+                <span className="text-[11.5px] leading-snug text-[#253029]">
+                  <strong className="font-bold">Pokaż zakładkę „Z Planu”</strong> w Zakupach
+                  (automatyczna lista zakupów z posiłków ułożonych w Planerze).
+                </span>
+              </label>
             </div>
           )}
 

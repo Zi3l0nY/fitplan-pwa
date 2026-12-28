@@ -3,14 +3,17 @@ import {
   createInitialDatabase,
   CURRENT_DB_VERSION,
   SEED_PRODUCTS,
-  SEED_RECIPES
+  SEED_RECIPES,
+  SEED_SHOPPING_TEMPLATES
 } from '../data/seed';
 import {
   AppDatabase,
   CustomShoppingItem,
+  FridgeItem,
   PlannedMealEntry,
   Product,
   Recipe,
+  ShoppingTemplate,
   WeightEntry
 } from '../types';
 import { DEFAULT_BODY_PROFILE } from '../utils/nutrition';
@@ -265,6 +268,36 @@ function upgradeAndSyncSeedCatalog(db: AppDatabase): { db: AppDatabase; changed:
     changed = true;
   }
 
+  let nextShoppingTemplates = Array.isArray(db.shoppingTemplates)
+    ? [...db.shoppingTemplates]
+    : undefined;
+  let nextFridgeItems = Array.isArray(db.fridgeItems) ? [...db.fridgeItems] : undefined;
+
+  const hasAnyDeletedTemplate = Object.keys(db.deletedIds ?? {}).some((k) =>
+    k.startsWith('template:')
+  );
+
+  // v8 migration: seed 3-day zero-waste shopping templates and initialize live fridge inventory
+  // without touching existing meals, weights, recipes, or settings.
+  if ((db.version ?? 1) < 8) {
+    if (!nextShoppingTemplates || nextShoppingTemplates.length === 0) {
+      nextShoppingTemplates = SEED_SHOPPING_TEMPLATES.map((t) => ({ ...t }));
+    }
+    if (!nextFridgeItems) {
+      nextFridgeItems = [];
+    }
+    changed = true;
+  }
+
+  if (!nextShoppingTemplates || (nextShoppingTemplates.length === 0 && !hasAnyDeletedTemplate)) {
+    nextShoppingTemplates = SEED_SHOPPING_TEMPLATES.map((t) => ({ ...t }));
+    changed = true;
+  }
+  if (!nextFridgeItems) {
+    nextFridgeItems = [];
+    changed = true;
+  }
+
   if ((db.version ?? 1) < CURRENT_DB_VERSION) {
     changed = true;
   }
@@ -279,6 +312,8 @@ function upgradeAndSyncSeedCatalog(db: AppDatabase): { db: AppDatabase; changed:
       recipes: nextRecipes,
       entries: nextEntries,
       weights: nextWeights,
+      shoppingTemplates: nextShoppingTemplates,
+      fridgeItems: nextFridgeItems,
       deletedIds: nextDeletedIds,
       lastModifiedAt: nextLastModifiedAt ?? Date.now()
     },
@@ -437,6 +472,34 @@ export function stampDatabaseMutation(prev: AppDatabase, next: AppDatabase): App
           nextDeletedIds
         );
 
+  const prevTemplates = prev.shoppingTemplates ?? [];
+  const nextTemplatesRaw = next.shoppingTemplates ?? [];
+  const shoppingTemplates =
+    prev.shoppingTemplates === next.shoppingTemplates
+      ? nextTemplatesRaw
+      : stampCollection(
+          prevTemplates,
+          nextTemplatesRaw,
+          (t) => t.id,
+          'template',
+          now,
+          nextDeletedIds
+        );
+
+  const prevFridge = prev.fridgeItems ?? [];
+  const nextFridgeRaw = next.fridgeItems ?? [];
+  const fridgeItems =
+    prev.fridgeItems === next.fridgeItems
+      ? nextFridgeRaw
+      : stampCollection(
+          prevFridge,
+          nextFridgeRaw,
+          (f) => f.productId,
+          'fridge',
+          now,
+          nextDeletedIds
+        );
+
   const settings =
     prev.settings === next.settings
       ? next.settings
@@ -457,6 +520,8 @@ export function stampDatabaseMutation(prev: AppDatabase, next: AppDatabase): App
     entries,
     weights,
     customShoppingItems,
+    shoppingTemplates,
+    fridgeItems,
     deletedIds: nextDeletedIds,
     lastModifiedAt: now
   };
@@ -575,6 +640,20 @@ export function mergeDatabasesForSync(
     'shop',
     mergedDeleted
   );
+  const templatesRes = mergeCollectionByTimestamp<ShoppingTemplate>(
+    local.shoppingTemplates ?? [],
+    remote.shoppingTemplates ?? [],
+    (t) => t.id,
+    'template',
+    mergedDeleted
+  );
+  const fridgeRes = mergeCollectionByTimestamp<FridgeItem>(
+    local.fridgeItems ?? [],
+    remote.fridgeItems ?? [],
+    (f) => f.productId,
+    'fridge',
+    mergedDeleted
+  );
 
   const localSettingsTs = local.settings.updatedAt ?? 0;
   const remoteSettingsTs = remote.settings?.updatedAt ?? 0;
@@ -597,6 +676,8 @@ export function mergeDatabasesForSync(
     entriesRes.changedFromLocal ||
     weightsRes.changedFromLocal ||
     customShopRes.changedFromLocal ||
+    templatesRes.changedFromLocal ||
+    fridgeRes.changedFromLocal ||
     settingsChangedLocal ||
     remoteMod > localMod;
 
@@ -607,6 +688,8 @@ export function mergeDatabasesForSync(
     entriesRes.changedFromRemote ||
     weightsRes.changedFromRemote ||
     customShopRes.changedFromRemote ||
+    templatesRes.changedFromRemote ||
+    fridgeRes.changedFromRemote ||
     settingsChangedRemote ||
     localMod > remoteMod;
 
@@ -619,6 +702,8 @@ export function mergeDatabasesForSync(
     weights: weightsRes.items,
     shoppingCheckedKeys: mergedShoppingChecked,
     customShoppingItems: customShopRes.items,
+    shoppingTemplates: templatesRes.items,
+    fridgeItems: fridgeRes.items,
     deletedIds: mergedDeleted,
     lastModifiedAt: Math.max(localMod, remoteMod, Date.now())
   };

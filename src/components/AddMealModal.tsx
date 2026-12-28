@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { MealSlotConfig, PlannedMealEntry, Product, Recipe } from '../types';
 import {
-  addDaysISO,
   calcProductMacros,
   calcRecipeMacros,
   formatPlNumber,
@@ -51,26 +50,51 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
       enabledSlots.find((s) => s.id === defaultSlot)?.defaultTime ||
       '13:30'
   );
-  const [mode, setMode] = useState<'recipe' | 'product' | 'quick'>('recipe');
+  const [mode, setMode] = useState<'recipe' | 'product' | 'quick'>(() => {
+    if (replacingEntry?.kind === 'product') return 'product';
+    if (replacingEntry?.kind === 'quick') return 'quick';
+    return 'recipe';
+  });
   const [query, setQuery] = useState('');
   const [filterBySlot, setFilterBySlot] = useState(!preselectedRecipe);
-  const [batchDays, setBatchDays] = useState<number | 'auto'>(
-    preselectedRecipe?.defaultBatchDays && !replacingEntry
-      ? preselectedRecipe.defaultBatchDays
-      : 'auto'
-  );
   const [servings, setServings] = useState<number>(replacingEntry?.servings || 1);
 
   // Single product state
-  const [selectedProductId, setSelectedProductId] = useState<string>(products[0]?.id || '');
-  const [productGrams, setProductGrams] = useState<number>(100);
+  const [selectedProductId, setSelectedProductId] = useState<string>(
+    replacingEntry?.kind === 'product' && replacingEntry.productId
+      ? replacingEntry.productId
+      : products[0]?.id || ''
+  );
+  const [productGrams, setProductGrams] = useState<number>(
+    replacingEntry?.kind === 'product' && replacingEntry.grams
+      ? replacingEntry.grams
+      : 100
+  );
 
   // Quick macro state
-  const [quickTitle, setQuickTitle] = useState('');
-  const [quickKcal, setQuickKcal] = useState('');
-  const [quickProtein, setQuickProtein] = useState('');
-  const [quickFat, setQuickFat] = useState('');
-  const [quickCarbs, setQuickCarbs] = useState('');
+  const [quickTitle, setQuickTitle] = useState(
+    replacingEntry?.kind === 'quick' ? replacingEntry.customTitle ?? '' : ''
+  );
+  const [quickKcal, setQuickKcal] = useState(
+    replacingEntry?.kind === 'quick' && replacingEntry.quickMacros
+      ? String(Math.round(replacingEntry.quickMacros.kcal))
+      : ''
+  );
+  const [quickProtein, setQuickProtein] = useState(
+    replacingEntry?.kind === 'quick' && replacingEntry.quickMacros
+      ? String(replacingEntry.quickMacros.protein)
+      : ''
+  );
+  const [quickFat, setQuickFat] = useState(
+    replacingEntry?.kind === 'quick' && replacingEntry.quickMacros
+      ? String(replacingEntry.quickMacros.fat)
+      : ''
+  );
+  const [quickCarbs, setQuickCarbs] = useState(
+    replacingEntry?.kind === 'quick' && replacingEntry.quickMacros
+      ? String(replacingEntry.quickMacros.carbs)
+      : ''
+  );
 
   const handleSlotChange = (nextSlot: string) => {
     setSlotId(nextSlot);
@@ -93,46 +117,46 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
 
   const filteredProducts = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        (p.brand && p.brand.toLowerCase().includes(q))
-    );
+    const list = !q
+      ? products
+      : products.filter(
+          (p) =>
+            p.name.toLowerCase().includes(q) ||
+            (p.brand && p.brand.toLowerCase().includes(q))
+        );
+    return [...list].sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   }, [products, query]);
 
-  const resolveRecipeDays = (recipe: Recipe): number => {
-    if (replacingEntry) return 1;
-    const raw = batchDays === 'auto' ? (recipe.defaultBatchDays ?? 1) : batchDays;
-    return Math.max(1, Math.min(5, raw));
-  };
+  const effectiveSelectedProduct = useMemo(() => {
+    return (
+      filteredProducts.find((p) => p.id === selectedProductId) ??
+      filteredProducts[0] ??
+      productsMap.get(selectedProductId) ??
+      null
+    );
+  }, [filteredProducts, selectedProductId, productsMap]);
 
   const handlePickRecipe = (recipe: Recipe) => {
-    const days = resolveRecipeDays(recipe);
-    const batchGroupId = days > 1 ? makeId('batch') : undefined;
-    const created: PlannedMealEntry[] = [];
-
-    for (let i = 0; i < days; i++) {
-      created.push({
-        id: makeId('entry'),
-        date: addDaysISO(date, i),
-        slotId,
-        time,
-        kind: 'recipe',
-        recipeId: recipe.id,
-        servings,
-        eaten: replacingEntry && i === 0 ? replacingEntry.eaten : false,
-        batchGroupId,
-        batchDayIndex: days > 1 ? i + 1 : undefined,
-        batchTotalDays: days > 1 ? days : undefined
-      });
-    }
-    onAddEntries(created, replacingEntry?.id);
+    onAddEntries(
+      [
+        {
+          id: makeId('entry'),
+          date,
+          slotId,
+          time,
+          kind: 'recipe',
+          recipeId: recipe.id,
+          servings,
+          eaten: replacingEntry ? replacingEntry.eaten : true
+        }
+      ],
+      replacingEntry?.id
+    );
     onClose();
   };
 
   const handleAddProduct = () => {
-    const prod = productsMap.get(selectedProductId);
+    const prod = effectiveSelectedProduct;
     if (!prod || productGrams <= 0) return;
     onAddEntries(
       [
@@ -145,7 +169,7 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
           productId: prod.id,
           grams: productGrams,
           servings: 1,
-          eaten: false
+          eaten: replacingEntry ? replacingEntry.eaten : true
         }
       ],
       replacingEntry?.id
@@ -173,7 +197,7 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
             fat: Number(quickFat) || 0,
             carbs: Number(quickCarbs) || 0
           },
-          eaten: true
+          eaten: replacingEntry ? replacingEntry.eaten : true
         }
       ],
       replacingEntry?.id
@@ -260,47 +284,16 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
 
           {mode === 'recipe' && (
             <>
-              {/* Batch cooking & servings */}
-              <div className="bg-white rounded-2xl p-3 border border-[#EAE6DC] flex flex-wrap items-center justify-between gap-2">
-                {!replacingEntry && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-bold text-[#2D3831]">Na ile dni:</span>
-                    <button
-                      type="button"
-                      onClick={() => setBatchDays('auto')}
-                      title="Automatycznie użyj liczby dni z przepisu (np. obiady na 2–3 dni)"
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                        batchDays === 'auto'
-                          ? 'bg-[#124B38] text-white'
-                          : 'bg-[#F2EFE8] text-[#354039]'
-                      }`}
-                    >
-                      Auto
-                    </button>
-                    {[1, 2, 3, 4].map((d) => (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() => setBatchDays(d)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                          batchDays === d
-                            ? 'bg-[#124B38] text-white'
-                            : 'bg-[#F2EFE8] text-[#354039]'
-                        }`}
-                      >
-                        {d}d
-                      </button>
-                    ))}
-                  </div>
-                )}
+              {/* Servings selector */}
+              <div className="bg-white rounded-2xl p-3 border border-[#EAE6DC] flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#2D3831]">Porcja:</span>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-[#2D3831]">Porcja:</span>
                   {[0.75, 1, 1.25, 1.5].map((s) => (
                     <button
                       key={s}
                       type="button"
                       onClick={() => setServings(s)}
-                      className={`px-2 py-1 rounded-lg text-xs font-bold ${
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
                         servings === s
                           ? 'bg-[#175941] text-white'
                           : 'bg-[#F2EFE8] text-[#354039]'
@@ -346,7 +339,6 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
                 ) : (
                   filteredRecipes.map((r) => {
                     const m = calcRecipeMacros(r, productsMap);
-                    const effectiveDays = resolveRecipeDays(r);
                     return (
                       <button
                         key={r.id}
@@ -360,11 +352,6 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
                             <span>
                               {r.code} · {formatPrepLabel(r)}
                             </span>
-                            {r.defaultBatchDays && r.defaultBatchDays > 1 && (
-                              <span className="px-1.5 py-0.5 rounded-md bg-[#DCF4C6] text-[#1A5632] text-[10px] font-extrabold">
-                                Na {r.defaultBatchDays} dni
-                              </span>
-                            )}
                           </div>
                           <div className="text-sm font-bold text-[#18221C] leading-snug">{r.name}</div>
                           <div className="text-xs text-[#3C4640] font-medium">
@@ -373,9 +360,7 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
                           </div>
                         </div>
                         <span className="px-3 py-1.5 rounded-xl bg-[#124B38] text-white text-xs font-bold shrink-0">
-                          {!replacingEntry && effectiveDays > 1
-                            ? `Dodaj (${effectiveDays}d)`
-                            : 'Wybierz'}
+                          Dodaj
                         </span>
                       </button>
                     );
@@ -387,52 +372,81 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
 
           {mode === 'product' && (
             <div className="bg-white rounded-2xl p-4 border border-[#EAE6DC] space-y-3">
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Szukaj produktu..."
-                className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-medium"
-              />
-              <div>
-                <label className="block text-xs font-bold text-[#2D3831] mb-1">Produkt</label>
-                <select
-                  value={selectedProductId}
-                  onChange={(e) => {
-                    const nextId = e.target.value;
-                    setSelectedProductId(nextId);
-                    const p = productsMap.get(nextId);
-                    if (p?.defaultUnitGrams) setProductGrams(p.defaultUnitGrams);
-                  }}
-                  className="fit-select w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2.5 text-xs font-semibold"
-                >
-                  {filteredProducts.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.kcalPer100g} kcal / 100g)
-                    </option>
-                  ))}
-                </select>
+              <div className="relative">
+                <Search className="w-4 h-4 text-[#7A847E] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Szukaj produktu (np. skyr, banan, jajka)..."
+                  className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl pl-9 pr-3 py-2 text-xs font-medium"
+                />
               </div>
+
+              <div className="max-h-40 overflow-y-auto space-y-1 pr-0.5">
+                {filteredProducts.length === 0 ? (
+                  <div className="text-center py-4 text-xs text-[#6B746E]">
+                    Brak produktu o tej nazwie.
+                  </div>
+                ) : (
+                  filteredProducts.slice(0, 30).map((p) => {
+                    const isSelected = effectiveSelectedProduct?.id === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedProductId(p.id);
+                          const defG = p.defaultUnitGrams ?? p.packGrams ?? 100;
+                          setProductGrams(defG);
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 transition ${
+                          isSelected
+                            ? 'bg-[#EAF5EE] border-[#175941] text-[#124B38]'
+                            : 'bg-[#FAF9F5] border-[#ECE8DF] text-[#1A241E] hover:bg-white'
+                        }`}
+                      >
+                        <span className="font-bold truncate">{p.name}</span>
+                        <span className="shrink-0 text-[11px] font-semibold text-[#5E6862]">
+                          {Math.round(p.kcalPer100g)} kcal/100g
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
               <div>
-                <div className="flex items-center justify-between mb-1">
+                <div className="flex items-center justify-between gap-1.5 mb-1 flex-wrap">
                   <label className="text-xs font-bold text-[#2D3831]">Ilość (gramy)</label>
                   {(() => {
-                    const p = productsMap.get(selectedProductId);
+                    const p = effectiveSelectedProduct;
                     const unitGrams = p?.defaultUnitGrams;
                     const unitName = p?.defaultUnitName;
-                    if (!unitGrams || !unitName) return null;
+                    const packGrams = p?.packGrams;
                     return (
-                      <div className="flex gap-1">
-                        {[1, 2, 3].map((cnt) => (
+                      <div className="flex gap-1 flex-wrap justify-end">
+                        {unitGrams && unitName
+                          ? [1, 2, 3].map((cnt) => (
+                              <button
+                                key={cnt}
+                                type="button"
+                                onClick={() => setProductGrams(cnt * unitGrams)}
+                                className="px-2 py-0.5 rounded-md bg-[#EFECE3] text-[11px] font-bold text-[#2C3630]"
+                              >
+                                {cnt} {unitName} ({cnt * unitGrams}g)
+                              </button>
+                            ))
+                          : null}
+                        {packGrams && packGrams !== unitGrams && (
                           <button
-                            key={cnt}
                             type="button"
-                            onClick={() => setProductGrams(cnt * unitGrams)}
-                            className="px-2 py-0.5 rounded-md bg-[#EFECE3] text-[11px] font-bold text-[#2C3630]"
+                            onClick={() => setProductGrams(packGrams)}
+                            className="px-2 py-0.5 rounded-md bg-[#EBF4EE] text-[11px] font-bold text-[#124B38]"
                           >
-                            {cnt} {unitName} ({cnt * unitGrams}g)
+                            1 opak. ({packGrams}g)
                           </button>
-                        ))}
+                        )}
                       </div>
                     );
                   })()}
@@ -446,22 +460,23 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
                 />
               </div>
               {(() => {
-                const p = productsMap.get(selectedProductId);
+                const p = effectiveSelectedProduct;
                 if (!p) return null;
                 const m = calcProductMacros(p, productGrams);
                 return (
                   <div className="text-xs text-[#3C4640] bg-[#F6F4EE] rounded-xl p-2.5 font-semibold">
-                    Wyliczono: {formatPlNumber(m.kcal)} kcal · B {formatPlNumber(m.protein, 1)}g · T{' '}
+                    {p.name}: {formatPlNumber(m.kcal)} kcal · B {formatPlNumber(m.protein, 1)}g · T{' '}
                     {formatPlNumber(m.fat, 1)}g · W {formatPlNumber(m.carbs, 1)}g
                   </div>
                 );
               })()}
               <button
                 type="button"
+                disabled={!effectiveSelectedProduct}
                 onClick={handleAddProduct}
-                className="w-full py-2.5 rounded-xl bg-[#124B38] text-white text-xs font-bold"
+                className="w-full py-2.5 rounded-xl bg-[#124B38] disabled:opacity-45 text-white text-xs font-bold"
               >
-                Dodaj produkt do dnia
+                {replacingEntry?.kind === 'product' ? 'Zapisz zmiany' : 'Dodaj produkt do dnia'}
               </button>
             </div>
           )}
@@ -538,7 +553,7 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
                 type="submit"
                 className="w-full py-2.5 rounded-xl bg-[#124B38] text-white text-xs font-bold"
               >
-                Dodaj szybki wpis
+                {replacingEntry?.kind === 'quick' ? 'Zapisz zmiany' : 'Dodaj szybki wpis'}
               </button>
             </form>
           )}

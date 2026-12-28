@@ -74,6 +74,7 @@ export const PlanView: React.FC<PlanViewProps> = ({
   const [weekAnchor, setWeekAnchor] = useState(selectedDate);
   const [autoModalOpen, setAutoModalOpen] = useState(false);
   const [surprisePickerOpen, setSurprisePickerOpen] = useState(false);
+  const [confirmClearDay, setConfirmClearDay] = useState(false);
   const [autoDays, setAutoDays] = useState(3);
   const [lunchBatchDays, setLunchBatchDays] = useState(3);
 
@@ -445,14 +446,36 @@ export const PlanView: React.FC<PlanViewProps> = ({
             >
               <Copy className="w-3.5 h-3.5 text-[#175941]" /> Kopiuj
             </button>
-            <button
-              type="button"
-              onClick={() => onClearDay(selectedDate)}
-              title="Wyczyść ten dzień"
-              className="py-2.5 px-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
+            {confirmClearDay ? (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClearDay(selectedDate);
+                    setConfirmClearDay(false);
+                  }}
+                  className="py-2.5 px-3 rounded-xl bg-rose-600 text-white text-xs font-extrabold"
+                >
+                  Usuń dzień?
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearDay(false)}
+                  className="py-2.5 px-2.5 rounded-xl bg-[#F2EFE8] text-[#2D3831] text-xs font-bold"
+                >
+                  Nie
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClearDay(true)}
+                title="Wyczyść ten dzień"
+                className="py-2.5 px-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
           </>
         )}
       </div>
@@ -498,19 +521,19 @@ export const PlanView: React.FC<PlanViewProps> = ({
                       >
                         <button
                           type="button"
-                          onClick={() => recipe && onOpenEntryDetail(entry)}
+                          onClick={() => onOpenEntryDetail(entry)}
                           className="shrink-0"
                         >
                           <FoodAvatar
                             src={recipe?.image}
                             alt={title}
-                            group={recipe?.group}
+                            group={recipe?.group || (entry.kind === 'product' ? 'gotowce' : 'inne')}
                             sizeClass="w-12 h-12"
                           />
                         </button>
                         <button
                           type="button"
-                          onClick={() => recipe && onOpenEntryDetail(entry)}
+                          onClick={() => onOpenEntryDetail(entry)}
                           className="min-w-0 flex-1 text-left"
                         >
                           <div className="text-xs font-extrabold text-[#16231B] leading-snug">

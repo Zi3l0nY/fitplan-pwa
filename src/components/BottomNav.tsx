@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, CalendarDays, Home, ShoppingBasket, TrendingUp } from 'lucide-react';
+import { ChefHat, History, Home, TrendingUp } from 'lucide-react';
 import { TabId } from '../types';
 
 interface BottomNavProps {
@@ -10,9 +10,8 @@ interface BottomNavProps {
 
 const NAV_ITEMS: { id: TabId; label: string; Icon: React.FC<{ className?: string }> }[] = [
   { id: 'today', label: 'Dziś', Icon: Home },
-  { id: 'plan', label: 'Plan', Icon: CalendarDays },
-  { id: 'shopping', label: 'Zakupy', Icon: ShoppingBasket },
-  { id: 'recipes', label: 'Przepisy', Icon: BookOpen },
+  { id: 'kitchen', label: 'Kuchnia', Icon: ChefHat },
+  { id: 'history', label: 'Historia', Icon: History },
   { id: 'progress', label: 'Postępy', Icon: TrendingUp }
 ];
 
@@ -23,7 +22,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 }) => {
   return (
     <nav className="fixed bottom-0 inset-x-0 z-30 bg-[#FAF9F5]/95 backdrop-blur-md border-t border-[#E6E2D6] nav-safe">
-      <div className="max-w-md mx-auto grid grid-cols-5 px-2 pt-2 pb-2">
+      <div className="max-w-md mx-auto grid grid-cols-4 px-2 pt-2 pb-2">
         {NAV_ITEMS.map(({ id, label, Icon }) => {
           const active = activeTab === id;
           return (
@@ -37,7 +36,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             >
               <div className="relative">
                 <Icon className={`w-[22px] h-[22px] ${active ? 'stroke-[2.3]' : 'stroke-[1.85]'}`} />
-                {id === 'shopping' && !!shoppingBadgeCount && shoppingBadgeCount > 0 && (
+                {id === 'kitchen' && !!shoppingBadgeCount && shoppingBadgeCount > 0 && (
                   <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#155E42] text-white text-[10px] font-bold flex items-center justify-center">
                     {shoppingBadgeCount > 99 ? '99+' : shoppingBadgeCount}
                   </span>

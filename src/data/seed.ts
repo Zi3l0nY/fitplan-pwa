@@ -2,11 +2,12 @@ import {
   AppDatabase,
   MealSlotConfig,
   Product,
-  Recipe
+  Recipe,
+  ShoppingTemplate
 } from '../types';
 import { DEFAULT_BODY_PROFILE } from '../utils/nutrition';
 
-export const CURRENT_DB_VERSION = 7;
+export const CURRENT_DB_VERSION = 8;
 
 export const DEFAULT_MEAL_SLOTS: MealSlotConfig[] = [
   { id: 'breakfast', name: 'Śniadanie', defaultTime: '09:00', codePrefix: 'S', enabled: true },
@@ -1877,6 +1878,53 @@ export const SEED_RECIPES: Recipe[] = [
   }
 ];
 
+export const SEED_SHOPPING_TEMPLATES: ShoppingTemplate[] = [
+  {
+    id: 'tpl_kurczak_patelnia',
+    name: 'Kurczak + Tosty + Skyr',
+    description: 'Najprostszy zestaw z air fryera i patelni — schodzą całe paczki warzyw, szynki i skyru.',
+    days: 3,
+    meals: [
+      { slotId: 'breakfast', recipeId: 'r_v2_s01', days: 3, servings: 1 },
+      { slotId: 'lunch', recipeId: 'r_v2_o01', days: 3, servings: 1 },
+      { slotId: 'dinner', recipeId: 'r_v2_k09', days: 3, servings: 1 }
+    ]
+  },
+  {
+    id: 'tpl_tortille_meksyk',
+    name: 'Meksyk + Tortille zero-waste',
+    description: 'Wspólna puszka kukurydzy, fasoli, paczka tortilli i szynka — zero resztek po 3 dniach.',
+    days: 3,
+    meals: [
+      { slotId: 'breakfast', recipeId: 'r_v2_s03', days: 3, servings: 1 },
+      { slotId: 'lunch', recipeId: 'r_v2_o04', days: 3, servings: 1 },
+      { slotId: 'dinner', recipeId: 'r_v2_k06', days: 3, servings: 1 }
+    ]
+  },
+  {
+    id: 'tpl_makaron_pieczarki',
+    name: 'Makaron + Jajecznica + Twaróg',
+    description: 'Tacka pieczarek, jajka i chleb żytni rozłożone równo na śniadania, obiady i kolacje.',
+    days: 3,
+    meals: [
+      { slotId: 'breakfast', recipeId: 'r_v2_s02', days: 3, servings: 1 },
+      { slotId: 'lunch', recipeId: 'r_v2_o05', days: 3, servings: 1 },
+      { slotId: 'dinner', recipeId: 'r_v2_k04', days: 3, servings: 1 }
+    ]
+  },
+  {
+    id: 'tpl_kebab_owsianka',
+    name: 'Kebab + Owsianka + Gyros',
+    description: 'Kurczak z air fryera i kapusta pekińska na obiad i kolację, rano szybka owsianka.',
+    days: 3,
+    meals: [
+      { slotId: 'breakfast', recipeId: 'r_v2_s09', days: 3, servings: 1 },
+      { slotId: 'lunch', recipeId: 'r_v2_o09', days: 3, servings: 1 },
+      { slotId: 'dinner', recipeId: 'r_v2_k05', days: 3, servings: 1 }
+    ]
+  }
+];
+
 export function createInitialDatabase(): AppDatabase {
   return {
     version: CURRENT_DB_VERSION,
@@ -1889,13 +1937,16 @@ export function createInitialDatabase(): AppDatabase {
       goalWeightKg: undefined,
       bodyProfile: { ...DEFAULT_BODY_PROFILE },
       mealSlots: DEFAULT_MEAL_SLOTS,
-      surpriseDaysOfWeek: [3, 6] // Środa i Sobota (2 dni w tygodniu)
+      surpriseDaysOfWeek: [3, 6], // Środa i Sobota (2 dni w tygodniu)
+      showLegacyPlannerShopping: false
     },
     products: SEED_PRODUCTS,
     recipes: SEED_RECIPES,
     entries: [],
     weights: [],
     shoppingCheckedKeys: {},
-    customShoppingItems: []
+    customShoppingItems: [],
+    shoppingTemplates: SEED_SHOPPING_TEMPLATES,
+    fridgeItems: []
   };
 }

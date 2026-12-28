@@ -620,6 +620,50 @@ export async function compressImageFile(file: File, maxSize = 280): Promise<stri
   });
 }
 
+/**
+ * Compresses a photo for Gemini Vision analysis while preserving aspect ratio
+ * (important for full plates and nutrition labels). Never persisted to IndexedDB.
+ */
+export function compressImageForAi(
+  file: File,
+  maxDimension = 1024
+): Promise<{ mimeType: string; base64: string; previewUrl: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Nie udało się odczytać zdjęcia.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Nieprawidłowy plik graficzny.'));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDimension || height > maxDimension) {
+          if (width >= height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, width);
+        canvas.height = Math.max(1, height);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Brak kontekstu Canvas.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const previewUrl = canvas.toDataURL('image/jpeg', 0.82);
+        const base64 = previewUrl.split(',')[1] || '';
+        resolve({ mimeType: 'image/jpeg', base64, previewUrl });
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function makeId(prefix = 'id'): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }

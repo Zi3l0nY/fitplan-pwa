@@ -5,6 +5,7 @@ import { makeId, SHOP_CATEGORY_LABELS } from '../utils/nutrition';
 
 interface ProductEditorModalProps {
   initialProduct?: Product | null;
+  initialBarcode?: string;
   onClose: () => void;
   onSave: (product: Product) => void;
   onDelete?: (productId: string) => void;
@@ -12,12 +13,14 @@ interface ProductEditorModalProps {
 
 export const ProductEditorModal: React.FC<ProductEditorModalProps> = ({
   initialProduct,
+  initialBarcode,
   onClose,
   onSave,
   onDelete
 }) => {
   const [name, setName] = useState(initialProduct?.name ?? '');
   const [brand, setBrand] = useState(initialProduct?.brand ?? '');
+  const [barcode, setBarcode] = useState(initialProduct?.barcode ?? initialBarcode ?? '');
   const [category, setCategory] = useState<ShopCategory>(initialProduct?.category ?? 'dairy');
   const [sourceKind, setSourceKind] = useState<SourceKind>(initialProduct?.sourceKind ?? 'ready');
   const [kcal, setKcal] = useState(String(initialProduct?.kcalPer100g ?? ''));
@@ -42,6 +45,7 @@ export const ProductEditorModal: React.FC<ProductEditorModalProps> = ({
       id: initialProduct?.id ?? makeId('p'),
       name: name.trim(),
       brand: brand.trim() || undefined,
+      barcode: barcode.replace(/\D/g, '').trim() || undefined,
       category,
       sourceKind,
       kcalPer100g: kcalVal,
@@ -113,16 +117,31 @@ export const ProductEditorModal: React.FC<ProductEditorModalProps> = ({
                 </select>
               </div>
             </div>
-            <div>
-              <label className="block text-[11px] font-bold text-[#6B746E] mb-1">Typ</label>
-              <select
-                value={sourceKind}
-                onChange={(e) => setSourceKind(e.target.value as SourceKind)}
-                className="fit-select w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-semibold"
-              >
-                <option value="homemade">Składnik bazowy / Domowy</option>
-                <option value="ready">Gotowiec / Produkt sklepowy</option>
-              </select>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold text-[#6B746E] mb-1">Typ</label>
+                <select
+                  value={sourceKind}
+                  onChange={(e) => setSourceKind(e.target.value as SourceKind)}
+                  className="fit-select w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-semibold"
+                >
+                  <option value="homemade">Składnik bazowy / Domowy</option>
+                  <option value="ready">Gotowiec / Produkt sklepowy</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#6B746E] mb-1">
+                  Kod kreskowy (opcj.)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={barcode}
+                  onChange={(e) => setBarcode(e.target.value)}
+                  placeholder="np. 5900..."
+                  className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-xs font-medium"
+                />
+              </div>
             </div>
           </div>
 

@@ -19,11 +19,16 @@ import {
   addDaysISO,
   applyAutoTargetsIfEnabled,
   calcEntryMacros,
-  calcRecipeMacros,
   makeId,
+  sumMacros,
   toISODate
 } from './utils/nutrition';
 import {
+  addItemsToFridge,
+  applyMealEatenDeltaToFridge
+} from './utils/fridge';
+import {
+  DEFAULT_GEMINI_MODEL,
   loadLocalConfig,
   loadPendingAiQueue,
   LocalIntegrationConfig,
@@ -32,20 +37,20 @@ import {
   savePendingAiQueue
 } from './utils/localSecrets';
 import { syncWithGithubGist } from './utils/githubSync';
-import { AiRecipeProposal } from './utils/recipeAssistant';
+import { AiRecipeProposal, FridgeAiProposal } from './utils/recipeAssistant';
 import { Header, SyncUiStatus } from './components/Header';
 import { BottomNav } from './components/BottomNav';
 import { TodayView } from './components/TodayView';
-import { PlanView } from './components/PlanView';
-import { ShoppingView } from './components/ShoppingView';
-import { RecipesView } from './components/RecipesView';
+import { KitchenView } from './components/KitchenView';
+import { HistoryView } from './components/HistoryView';
 import { ProgressView } from './components/ProgressView';
 import { RecipeDetailModal } from './components/RecipeDetailModal';
 import { AddMealModal } from './components/AddMealModal';
+import { AiMealLogModal } from './components/AiMealLogModal';
+import { BarcodeScannerModal } from './components/BarcodeScannerModal';
 import { RecipeEditorModal } from './components/RecipeEditorModal';
 import { ProductEditorModal } from './components/ProductEditorModal';
 import { SettingsModal } from './components/SettingsModal';
-import { CateringMenuModal } from './components/CateringMenuModal';
 import { BulkSwapProductModal } from './components/BulkSwapProductModal';
 import { RecipeAiModal } from './components/RecipeAiModal';
 
@@ -55,10 +60,10 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export const App: React.FC = () => {
-  const todayIso = useMemo(() => toISODate(new Date()), []);
+  const [todayIso, setTodayIso] = useState<string>(() => toISODate(new Date()));
   const [db, setDb] = useState<AppDatabase | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('today');
-  const [selectedDate, setSelectedDate] = useState<string>(todayIso);
+  const [selectedDate, setSelectedDate] = useState<string>(() => toISODate(new Date()));
   const [isPersistentStorage, setIsPersistentStorage] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(
@@ -73,18 +78,42 @@ export const App: React.FC = () => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    undoAction?: () => void;
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((message: string, undoAction?: () => void) => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast({ message, undoAction });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, undoAction ? 5500 : 3000);
+  }, []);
 
   const dbRef = useRef<AppDatabase | null>(null);
   const configRef = useRef<LocalIntegrationConfig>(integrationConfig);
   const syncInFlightRef = useRef(false);
   const syncDebounceRef = useRef<number | null>(null);
   const initialSyncTriggeredRef = useRef(false);
+  const todayIsoRef = useRef(todayIso);
+  todayIsoRef.current = todayIso;
 
   dbRef.current = db;
   configRef.current = integrationConfig;
 
   // Modals state
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsModalState, setSettingsModalState] = useState<{
+    open: boolean;
+    initialSection?: string;
+  }>({ open: false });
+  const openSettings = useCallback((initialSection?: string) => {
+    setSettingsModalState({ open: true, initialSection });
+  }, []);
   const [aiModalState, setAiModalState] = useState<{
     open: boolean;
     recipe?: Recipe | null;
@@ -92,12 +121,24 @@ export const App: React.FC = () => {
   const [detailState, setDetailState] = useState<{
     recipe: Recipe;
     entry?: PlannedMealEntry;
+    initialServings?: number;
   } | null>(null);
   const [addMealState, setAddMealState] = useState<{
     open: boolean;
     slotId?: string;
     replacingEntry?: PlannedMealEntry | null;
     preselectedRecipe?: Recipe | null;
+  }>({ open: false });
+  const [aiMealLogState, setAiMealLogState] = useState<{
+    open: boolean;
+    slotId?: string;
+    initialMode?: 'photo' | 'label' | 'text';
+    editingEntry?: PlannedMealEntry | null;
+  }>({ open: false });
+  const [barcodeScannerState, setBarcodeScannerState] = useState<{
+    open: boolean;
+    slotId?: string;
+    mode?: 'log_meal' | 'add_product_only';
   }>({ open: false });
   const [recipeEditorState, setRecipeEditorState] = useState<{
     open: boolean;
@@ -106,8 +147,8 @@ export const App: React.FC = () => {
   const [productEditorState, setProductEditorState] = useState<{
     open: boolean;
     product?: Product | null;
+    initialBarcode?: string;
   }>({ open: false });
-  const [cateringModalOpen, setCateringModalOpen] = useState(false);
   const [bulkSwapOpen, setBulkSwapOpen] = useState(false);
 
   useEffect(() => {
@@ -124,10 +165,31 @@ export const App: React.FC = () => {
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+
+    const refreshTodayIfNeeded = () => {
+      const current = toISODate(new Date());
+      if (current !== todayIsoRef.current) {
+        const prevToday = todayIsoRef.current;
+        todayIsoRef.current = current;
+        setTodayIso(current);
+        setSelectedDate((sel) => (sel === prevToday ? current : sel));
+      }
+    };
+    const onFocus = () => refreshTodayIfNeeded();
+    const onVisDate = () => {
+      if (document.visibilityState === 'visible') refreshTodayIfNeeded();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisDate);
+    const midnightInterval = window.setInterval(refreshTodayIfNeeded, 60_000);
+
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisDate);
+      window.clearInterval(midnightInterval);
     };
   }, []);
 
@@ -267,7 +329,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (db?.settings.appName) {
-      document.title = `${db.settings.appName} — Planer Diety i Posiłków`;
+      document.title = `${db.settings.appName} — Licznik Kalorii i Kuchnia AI`;
     }
   }, [db?.settings.appName]);
 
@@ -283,29 +345,22 @@ export const App: React.FC = () => {
     return m;
   }, [db?.recipes]);
 
-  // Shopping badge count (unchecked items for next 3 days)
+  // Simple shopping list badge count (unchecked items)
   const shoppingUncheckedCount = useMemo(() => {
     if (!db) return 0;
-    const end = addDaysISO(todayIso, 2);
-    const productIds = new Set<string>();
-    for (const e of db.entries) {
-      if (e.date < todayIso || e.date > end || e.eaten) continue;
-      if (e.kind === 'recipe' && e.recipeId) {
-        const r = recipesMap.get(e.recipeId);
-        r?.ingredients.forEach((i) => productIds.add(i.productId));
-      } else if (e.kind === 'product' && e.productId) {
-        productIds.add(e.productId);
-      }
-    }
-    let unchecked = 0;
-    productIds.forEach((pid) => {
-      if (!db.shoppingCheckedKeys[pid]) unchecked++;
-    });
-    db.customShoppingItems.forEach((c) => {
-      if (!c.checked) unchecked++;
-    });
-    return unchecked;
-  }, [db, todayIso, recipesMap]);
+    return db.customShoppingItems.filter((c) => !c.checked).length;
+  }, [db]);
+
+  // Today's remaining kcal & protein (used by KitchenView fridge AI)
+  const todayRemaining = useMemo(() => {
+    if (!db) return { kcal: 0, protein: 0 };
+    const eatenToday = db.entries.filter((e) => e.date === todayIso && e.eaten);
+    const m = sumMacros(eatenToday.map((e) => calcEntryMacros(e, recipesMap, productsMap)));
+    return {
+      kcal: Math.round(db.settings.targetKcal - m.kcal),
+      protein: Math.max(0, Math.round(db.settings.targetProtein - m.protein))
+    };
+  }, [db, todayIso, recipesMap, productsMap]);
 
   const handleSaveWeight = (date: string, weightKg: number, note?: string) => {
     updateDb((prev) => {
@@ -332,6 +387,80 @@ export const App: React.FC = () => {
     });
   };
 
+  const handleDeleteEntry = useCallback(
+    (entryId: string) => {
+      const prevDb = dbRef.current;
+      const target = prevDb?.entries.find((e) => e.id === entryId);
+      if (!target) return;
+      const prevEntriesSnapshot = prevDb!.entries;
+      const prevFridgeSnapshot = prevDb!.fridgeItems ?? [];
+
+      updateDb((prev) => {
+        const currentTarget = prev.entries.find((e) => e.id === entryId);
+        if (!currentTarget) return prev;
+        const nextFridge = currentTarget.eaten
+          ? applyMealEatenDeltaToFridge(
+              prev.fridgeItems ?? [],
+              currentTarget,
+              false,
+              recipesMap,
+              productsMap
+            )
+          : prev.fridgeItems ?? [];
+        return {
+          ...prev,
+          entries: prev.entries.filter((e) => e.id !== entryId),
+          fridgeItems: nextFridge
+        };
+      });
+
+      showToast(
+        target.eaten
+          ? 'Usunięto posiłek (składniki wróciły do lodówki).'
+          : 'Usunięto posiłek z dnia.',
+        () => {
+          updateDb((prev) => ({
+            ...prev,
+            entries: prevEntriesSnapshot,
+            fridgeItems: prevFridgeSnapshot
+          }));
+        }
+      );
+    },
+    [recipesMap, productsMap, showToast]
+  );
+
+  const openEntryDetail = (entry: PlannedMealEntry) => {
+    const recipe = entry.recipeId ? recipesMap.get(entry.recipeId) : undefined;
+    if (recipe) {
+      setDetailState({ recipe, entry });
+      return;
+    }
+    if (entry.kind === 'quick' && (entry.customIngredients?.length || entry.customSteps?.length)) {
+      const transientRecipe: Recipe = {
+        id: `tmp_${entry.id}`,
+        code: 'AI',
+        name: entry.customTitle || 'Danie z lodówki (AI)',
+        mealTypes: [entry.slotId],
+        group: 'inne',
+        prepMinutes: entry.customPrepMinutes ?? 15,
+        sourceKind: 'homemade',
+        inPlanner: false,
+        ingredients: entry.customIngredients ?? [],
+        manualMacros: entry.quickMacros,
+        steps: entry.customSteps ?? []
+      };
+      setDetailState({ recipe: transientRecipe, entry });
+      return;
+    }
+    if (entry.aiBreakdown && entry.aiBreakdown.length > 0) {
+      setAiMealLogState({ open: true, slotId: entry.slotId, editingEntry: entry });
+      return;
+    }
+    // Single product or plain quick-kcal entry -> open editor modal directly
+    setAddMealState({ open: true, slotId: entry.slotId, replacingEntry: entry });
+  };
+
   if (!db) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F6F4EE] text-[#14533C] font-bold text-sm">
@@ -345,7 +474,7 @@ export const App: React.FC = () => {
       <div className="max-w-md mx-auto min-h-screen flex flex-col pb-safe">
         <Header
           appName={db.settings.appName}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => openSettings()}
           syncStatus={syncStatus}
           syncTooltip={
             syncError ||
@@ -368,181 +497,263 @@ export const App: React.FC = () => {
               productsMap={productsMap}
               weights={db.weights}
               onToggleEaten={(entryId) =>
-                updateDb((prev) => ({
-                  ...prev,
-                  entries: prev.entries.map((e) =>
-                    e.id === entryId ? { ...e, eaten: !e.eaten } : e
-                  )
-                }))
+                updateDb((prev) => {
+                  const target = prev.entries.find((e) => e.id === entryId);
+                  if (!target) return prev;
+                  const isNowEaten = !target.eaten;
+                  const nextFridge = applyMealEatenDeltaToFridge(
+                    prev.fridgeItems ?? [],
+                    target,
+                    isNowEaten,
+                    recipesMap,
+                    productsMap
+                  );
+                  return {
+                    ...prev,
+                    entries: prev.entries.map((e) =>
+                      e.id === entryId ? { ...e, eaten: isNowEaten } : e
+                    ),
+                    fridgeItems: nextFridge
+                  };
+                })
               }
-              onOpenEntryDetail={(entry) => {
-                const recipe = entry.recipeId ? recipesMap.get(entry.recipeId) : undefined;
-                if (recipe) setDetailState({ recipe, entry });
-              }}
+              onOpenEntryDetail={openEntryDetail}
               onOpenAddMeal={(slotId) =>
                 setAddMealState({ open: true, slotId, replacingEntry: null })
+              }
+              onOpenAiMealLog={(slotId) => setAiMealLogState({ open: true, slotId })}
+              onOpenBarcodeScanner={(slotId) =>
+                setBarcodeScannerState({ open: true, slotId, mode: 'log_meal' })
               }
               onSwapEntry={(entry) =>
                 setAddMealState({ open: true, slotId: entry.slotId, replacingEntry: entry })
               }
-              onDeleteEntry={(entryId) =>
-                updateDb((prev) => ({
-                  ...prev,
-                  entries: prev.entries.filter((e) => e.id !== entryId)
-                }))
-              }
-              onSaveWeight={handleSaveWeight}
-              onOpenSettings={() => setSettingsOpen(true)}
-            />
-          )}
-
-          {activeTab === 'plan' && (
-            <PlanView
-              selectedDate={selectedDate}
-              todayIso={todayIso}
-              onSelectDate={setSelectedDate}
-              onJumpToTodayView={(iso) => {
-                setSelectedDate(iso);
-                setActiveTab('today');
-              }}
-              settings={db.settings}
-              entries={db.entries}
-              recipes={db.recipes}
-              recipesMap={recipesMap}
-              productsMap={productsMap}
-              onOpenAddMeal={(slotId) =>
-                setAddMealState({ open: true, slotId, replacingEntry: null })
-              }
-              onOpenEntryDetail={(entry) => {
-                const recipe = entry.recipeId ? recipesMap.get(entry.recipeId) : undefined;
-                if (recipe) setDetailState({ recipe, entry });
-              }}
-              onDeleteEntry={(entryId) =>
-                updateDb((prev) => ({
-                  ...prev,
-                  entries: prev.entries.filter((e) => e.id !== entryId)
-                }))
-              }
-              onClearDay={(iso) =>
-                updateDb((prev) => ({
-                  ...prev,
-                  entries: prev.entries.filter((e) => e.date !== iso)
-                }))
-              }
-              onCopyDayToNext={(fromIso, toIso) => {
+              onDeleteEntry={handleDeleteEntry}
+              onRepeatFromYesterday={(slotId) => {
+                const yesterdayIso = addDaysISO(selectedDate, -1);
+                const yesterdayEntries = db.entries.filter(
+                  (e) => e.date === yesterdayIso && e.slotId === slotId
+                );
+                if (yesterdayEntries.length === 0) return;
                 updateDb((prev) => {
-                  const source = prev.entries.filter((e) => e.date === fromIso);
-                  const copied: PlannedMealEntry[] = source.map((e) => ({
+                  const copied: PlannedMealEntry[] = yesterdayEntries.map((e) => ({
                     ...e,
                     id: makeId('entry'),
-                    date: toIso,
-                    eaten: false,
+                    date: selectedDate,
+                    eaten: true,
                     batchGroupId: undefined,
                     batchDayIndex: undefined,
                     batchTotalDays: undefined
                   }));
+                  let nextFridge = prev.fridgeItems ?? [];
+                  for (const c of copied) {
+                    nextFridge = applyMealEatenDeltaToFridge(
+                      nextFridge,
+                      c,
+                      true,
+                      recipesMap,
+                      productsMap
+                    );
+                  }
                   return {
                     ...prev,
-                    entries: [...prev.entries.filter((e) => e.date !== toIso), ...copied]
+                    entries: [...prev.entries, ...copied],
+                    fridgeItems: nextFridge
                   };
                 });
-                setSelectedDate(addDaysISO(selectedDate, 1));
+                showToast('Dodano posiłek z wczoraj jako zjedzony.');
               }}
-              onReplaceRangeEntries={(datesToClear, newEntries) =>
-                updateDb((prev) => {
-                  const clearSet = new Set(datesToClear);
-                  return {
-                    ...prev,
-                    entries: [
-                      ...prev.entries.filter((e) => !clearSet.has(e.date)),
-                      ...newEntries
-                    ]
-                  };
-                })
-              }
-              onOpenCateringMenu={() => setCateringModalOpen(true)}
-              onApplyDaySurprise={(iso, surpriseRecipe) =>
-                updateDb((prev) => {
-                  const surpriseKcal = calcRecipeMacros(surpriseRecipe, productsMap).kcal;
-                  const dayEntries = prev.entries.filter((e) => e.date === iso);
-                  // Find dinner entry (or last meal of day) to shrink proportionally
-                  const dinnerTarget =
-                    dayEntries.find((e) => e.slotId === 'dinner' && !e.isSurprise) ||
-                    dayEntries[dayEntries.length - 1];
-
-                  const updatedEntries = prev.entries.map((e) => {
-                    if (!dinnerTarget || e.id !== dinnerTarget.id) return e;
-                    const currentKcal = calcEntryMacros(e, recipesMap, productsMap).kcal;
-                    if (currentKcal <= 0) return e;
-                    const basePer1x = currentKcal / (e.servings || 1);
-                    const desiredKcal = Math.max(currentKcal * 0.4, currentKcal - surpriseKcal);
-                    const nextServings = Math.max(
-                      0.4,
-                      Math.round((desiredKcal / basePer1x) * 20) / 20
-                    );
-                    return {
-                      ...e,
-                      servings: nextServings,
-                      reducedForSurprise: true
-                    };
-                  });
-
-                  return {
-                    ...prev,
-                    entries: [
-                      ...updatedEntries,
-                      {
-                        id: makeId('entry'),
-                        date: iso,
-                        slotId: dinnerTarget?.slotId || 'dinner',
-                        time: '20:30',
-                        kind: 'recipe',
-                        recipeId: surpriseRecipe.id,
-                        servings: 1,
-                        eaten: false,
-                        isSurprise: true
-                      }
-                    ]
-                  };
-                })
-              }
+              onSaveWeight={(date, weightKg, note) => {
+                handleSaveWeight(date, weightKg, note);
+                showToast(`Zapisano wagę: ${weightKg} kg`);
+              }}
+              onOpenSettings={(section) => openSettings(section)}
             />
           )}
 
-          {activeTab === 'shopping' && (
-            <ShoppingView
-              todayIso={todayIso}
-              entries={db.entries}
-              recipesMap={recipesMap}
+          {activeTab === 'kitchen' && (
+            <KitchenView
+              remainingKcalToday={todayRemaining.kcal}
+              remainingProteinToday={todayRemaining.protein}
+              targetKcal={db.settings.targetKcal}
+              recipes={db.recipes}
+              products={db.products}
               productsMap={productsMap}
-              checkedKeys={db.shoppingCheckedKeys}
-              customItems={db.customShoppingItems}
-              onToggleCheckedKey={(key) =>
+              mealSlots={db.settings.mealSlots}
+              fridgeItems={db.fridgeItems ?? []}
+              customShoppingItems={db.customShoppingItems}
+              geminiApiKey={integrationConfig.geminiApiKey}
+              geminiModel={integrationConfig.geminiModel || DEFAULT_GEMINI_MODEL}
+              isOnline={isOnline}
+              pendingAiCount={pendingAiQueue.length}
+              onAddItemsToFridge={(additions) =>
                 updateDb((prev) => ({
                   ...prev,
-                  shoppingCheckedKeys: {
-                    ...prev.shoppingCheckedKeys,
-                    [key]: !prev.shoppingCheckedKeys[key]
+                  fridgeItems: addItemsToFridge(prev.fridgeItems ?? [], additions)
+                }))
+              }
+              onCreateProductAndAddToFridge={(newProduct, grams) =>
+                updateDb((prev) => ({
+                  ...prev,
+                  products: [newProduct, ...prev.products],
+                  fridgeItems: addItemsToFridge(prev.fridgeItems ?? [], [
+                    { productId: newProduct.id, grams }
+                  ])
+                }))
+              }
+              onUpdateFridgeItemGrams={(productId, nextGrams) =>
+                updateDb((prev) => {
+                  const list = prev.fridgeItems ?? [];
+                  if (nextGrams <= 0) {
+                    return {
+                      ...prev,
+                      fridgeItems: list.filter((f) => f.productId !== productId)
+                    };
                   }
-                }))
+                  const exists = list.some((f) => f.productId === productId);
+                  return {
+                    ...prev,
+                    fridgeItems: exists
+                      ? list.map((f) =>
+                          f.productId === productId
+                            ? { ...f, grams: Math.round(nextGrams), updatedAt: Date.now() }
+                            : f
+                        )
+                      : [
+                          ...list,
+                          { productId, grams: Math.round(nextGrams), updatedAt: Date.now() }
+                        ]
+                  };
+                })
               }
-              onResetChecked={() =>
+              onClearFridge={() => {
+                const prevFridgeSnapshot = db.fridgeItems ?? [];
                 updateDb((prev) => ({
                   ...prev,
-                  shoppingCheckedKeys: {},
-                  customShoppingItems: prev.customShoppingItems.map((c) => ({
-                    ...c,
-                    checked: false
-                  }))
-                }))
+                  fridgeItems: []
+                }));
+                showToast('Wyczyszczono lodówkę.', () => {
+                  updateDb((prev) => ({
+                    ...prev,
+                    fridgeItems: prevFridgeSnapshot
+                  }));
+                });
+              }}
+              onAddRecipeToday={(recipe, slotId) => {
+                updateDb((prev) => {
+                  const targetSlot = slotId || recipe.mealTypes[0] || 'lunch';
+                  const slotCfg = prev.settings.mealSlots.find((s) => s.id === targetSlot);
+                  const newEntry: PlannedMealEntry = {
+                    id: makeId('entry'),
+                    date: todayIso,
+                    slotId: targetSlot,
+                    time: slotCfg?.defaultTime ?? '14:00',
+                    kind: 'recipe',
+                    recipeId: recipe.id,
+                    servings: 1,
+                    eaten: true
+                  };
+                  const nextFridge = applyMealEatenDeltaToFridge(
+                    prev.fridgeItems ?? [],
+                    newEntry,
+                    true,
+                    recipesMap,
+                    productsMap
+                  );
+                  return {
+                    ...prev,
+                    entries: [...prev.entries, newEntry],
+                    fridgeItems: nextFridge
+                  };
+                });
+                showToast(`Dodano „${recipe.name}” na dziś.`);
+              }}
+              onOpenRecipeDetail={(recipe, initialServings) =>
+                setDetailState({ recipe, initialServings })
               }
-              onAddCustomItem={(item: CustomShoppingItem) =>
+              onAddOneOffAiMeal={(proposal: FridgeAiProposal, alsoSaveToCatalog: boolean) => {
+                updateDb((prev) => {
+                  const slotCfg = prev.settings.mealSlots.find((s) => s.id === proposal.slotId);
+                  const time = slotCfg?.defaultTime ?? '14:00';
+
+                  if (alsoSaveToCatalog) {
+                    const aiNum =
+                      prev.recipes.filter((r) => r.code.startsWith('AI')).length + 1;
+                    const newRecipe: Recipe = {
+                      id: makeId('r_ai'),
+                      code: `AI${String(aiNum).padStart(2, '0')}`,
+                      name: proposal.name,
+                      mealTypes: [proposal.slotId],
+                      group: 'inne',
+                      prepMinutes: proposal.prepMinutes,
+                      sourceKind: 'homemade',
+                      inPlanner: true,
+                      ingredients: proposal.ingredients,
+                      steps: proposal.steps,
+                      notes: proposal.notes ?? proposal.summary,
+                      updatedAt: Date.now()
+                    };
+                    const newEntry: PlannedMealEntry = {
+                      id: makeId('entry'),
+                      date: todayIso,
+                      slotId: proposal.slotId,
+                      time,
+                      kind: 'recipe',
+                      recipeId: newRecipe.id,
+                      servings: 1,
+                      eaten: true
+                    };
+                    const nextFridge = applyMealEatenDeltaToFridge(
+                      prev.fridgeItems ?? [],
+                      newEntry,
+                      true,
+                      new Map([...recipesMap, [newRecipe.id, newRecipe]]),
+                      productsMap
+                    );
+                    return {
+                      ...prev,
+                      recipes: [newRecipe, ...prev.recipes],
+                      entries: [...prev.entries, newEntry],
+                      fridgeItems: nextFridge
+                    };
+                  }
+
+                  const oneOffEntry: PlannedMealEntry = {
+                    id: makeId('entry'),
+                    date: todayIso,
+                    slotId: proposal.slotId,
+                    time,
+                    kind: 'quick',
+                    customTitle: proposal.name,
+                    quickMacros: proposal.macros,
+                    customIngredients: proposal.ingredients,
+                    customSteps: proposal.steps,
+                    customPrepMinutes: proposal.prepMinutes,
+                    servings: 1,
+                    eaten: true
+                  };
+                  const nextFridge = applyMealEatenDeltaToFridge(
+                    prev.fridgeItems ?? [],
+                    oneOffEntry,
+                    true,
+                    recipesMap,
+                    productsMap
+                  );
+                  return {
+                    ...prev,
+                    entries: [...prev.entries, oneOffEntry],
+                    fridgeItems: nextFridge
+                  };
+                });
+                showToast(`Dodano „${proposal.name}” na dziś (odjęto z lodówki).`);
+              }}
+              onAddCustomShoppingItem={(item: CustomShoppingItem) =>
                 updateDb((prev) => ({
                   ...prev,
                   customShoppingItems: [...prev.customShoppingItems, item]
                 }))
               }
-              onToggleCustomItem={(id) =>
+              onToggleCustomShoppingItem={(id) =>
                 updateDb((prev) => ({
                   ...prev,
                   customShoppingItems: prev.customShoppingItems.map((c) =>
@@ -550,28 +761,65 @@ export const App: React.FC = () => {
                   )
                 }))
               }
-              onDeleteCustomItem={(id) =>
+              onDeleteCustomShoppingItem={(id) =>
                 updateDb((prev) => ({
                   ...prev,
                   customShoppingItems: prev.customShoppingItems.filter((c) => c.id !== id)
                 }))
               }
-            />
-          )}
-
-          {activeTab === 'recipes' && (
-            <RecipesView
-              recipes={db.recipes}
-              products={db.products}
-              productsMap={productsMap}
-              mealSlots={db.settings.mealSlots}
-              onSelectRecipe={(recipe) => setDetailState({ recipe })}
+              onClearCheckedShoppingItems={() =>
+                updateDb((prev) => ({
+                  ...prev,
+                  customShoppingItems: prev.customShoppingItems.filter((c) => !c.checked)
+                }))
+              }
               onCreateRecipe={() => setRecipeEditorState({ open: true, recipe: null })}
               onCreateProduct={() => setProductEditorState({ open: true, product: null })}
               onEditProduct={(product) => setProductEditorState({ open: true, product })}
               onOpenBulkSwap={() => setBulkSwapOpen(true)}
               onOpenAiAssistant={() => setAiModalState({ open: true, recipe: null })}
-              pendingAiCount={pendingAiQueue.length}
+              onOpenSettings={() => openSettings('aiAssistant')}
+            />
+          )}
+
+          {activeTab === 'history' && (
+            <HistoryView
+              todayIso={todayIso}
+              settings={db.settings}
+              entries={db.entries}
+              recipesMap={recipesMap}
+              productsMap={productsMap}
+              onRepeatEntryToday={(entry) => {
+                updateDb((prev) => {
+                  const cloned: PlannedMealEntry = {
+                    ...entry,
+                    id: makeId('entry'),
+                    date: todayIso,
+                    eaten: true,
+                    batchGroupId: undefined,
+                    batchDayIndex: undefined,
+                    batchTotalDays: undefined,
+                    updatedAt: Date.now()
+                  };
+                  const nextFridge = applyMealEatenDeltaToFridge(
+                    prev.fridgeItems ?? [],
+                    cloned,
+                    true,
+                    recipesMap,
+                    productsMap
+                  );
+                  return {
+                    ...prev,
+                    entries: [...prev.entries, cloned],
+                    fridgeItems: nextFridge
+                  };
+                });
+                showToast('Dodano posiłek na dziś.');
+              }}
+              onJumpToDay={(iso) => {
+                setSelectedDate(iso);
+                setActiveTab('today');
+              }}
             />
           )}
 
@@ -585,11 +833,33 @@ export const App: React.FC = () => {
               productsMap={productsMap}
               onSaveWeight={handleSaveWeight}
               onDeleteWeight={handleDeleteWeight}
-              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSettings={() => openSettings('bodyProfile')}
             />
           )}
         </main>
       </div>
+
+      {/* Global floating toast with optional Undo */}
+      {toast && (
+        <div className="fixed bottom-[82px] inset-x-0 z-40 px-4 pointer-events-none flex justify-center">
+          <div className="pointer-events-auto max-w-md w-full bg-[#124B38] text-white px-4 py-2.5 rounded-2xl shadow-xl border border-white/10 flex items-center justify-between gap-3 text-xs font-bold">
+            <span className="leading-snug">{toast.message}</span>
+            {toast.undoAction && (
+              <button
+                type="button"
+                onClick={() => {
+                  const fn = toast.undoAction;
+                  setToast(null);
+                  fn?.();
+                }}
+                className="shrink-0 px-2.5 py-1 rounded-xl bg-[#A8E870] text-[#103829] text-[11px] font-extrabold active:scale-95 transition"
+              >
+                Cofnij
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <BottomNav
         activeTab={activeTab}
@@ -602,6 +872,7 @@ export const App: React.FC = () => {
         <RecipeDetailModal
           recipe={detailState.recipe}
           entry={detailState.entry}
+          initialServings={detailState.initialServings}
           productsMap={productsMap}
           mealSlots={db.settings.mealSlots}
           onClose={() => setDetailState(null)}
@@ -620,12 +891,7 @@ export const App: React.FC = () => {
               };
             })
           }
-          onDeleteEntry={(entryId) =>
-            updateDb((prev) => ({
-              ...prev,
-              entries: prev.entries.filter((e) => e.id !== entryId)
-            }))
-          }
+          onDeleteEntry={handleDeleteEntry}
           onSwapEntry={(entry) =>
             setAddMealState({ open: true, slotId: entry.slotId, replacingEntry: entry })
           }
@@ -637,7 +903,114 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Add / Plan Meal Modal */}
+      {/* AI Meal Logger Modal (Photo / Label / Text + Edit/Correction) */}
+      {aiMealLogState.open && (
+        <AiMealLogModal
+          date={selectedDate}
+          initialSlotId={aiMealLogState.slotId}
+          initialMode={aiMealLogState.initialMode}
+          editingEntry={aiMealLogState.editingEntry}
+          mealSlots={db.settings.mealSlots}
+          products={db.products}
+          geminiApiKey={integrationConfig.geminiApiKey}
+          geminiModel={integrationConfig.geminiModel || DEFAULT_GEMINI_MODEL}
+          isOnline={isOnline}
+          onClose={() => setAiMealLogState({ open: false })}
+          onSaveEntry={(savedEntry) => {
+            const isUpdate = Boolean(aiMealLogState.editingEntry);
+            updateDb((prev) => ({
+              ...prev,
+              entries: isUpdate
+                ? prev.entries.map((e) => (e.id === savedEntry.id ? savedEntry : e))
+                : [...prev.entries, savedEntry]
+            }));
+            showToast(
+              `${isUpdate ? 'Zaktualizowano' : 'Zapisano'} „${savedEntry.customTitle || 'Posiłek'}” (${Math.round(savedEntry.quickMacros?.kcal || 0)} kcal).`
+            );
+          }}
+          onSaveProductToCatalog={(newProduct) => {
+            updateDb((prev) => ({
+              ...prev,
+              products: [newProduct, ...prev.products]
+            }));
+            showToast(`Zapisano „${newProduct.name}” w Twojej bazie produktów.`);
+          }}
+          onOpenSettings={() => openSettings('aiAssistant')}
+        />
+      )}
+
+      {/* Barcode Scanner Modal (Open Food Facts + Offline Local Catalog) */}
+      {barcodeScannerState.open && (
+        <BarcodeScannerModal
+          date={selectedDate}
+          initialSlotId={barcodeScannerState.slotId}
+          mode={barcodeScannerState.mode ?? 'log_meal'}
+          mealSlots={db.settings.mealSlots}
+          products={db.products}
+          isOnline={isOnline}
+          onClose={() => setBarcodeScannerState({ open: false })}
+          onSaveProduct={(savedProduct) => {
+            updateDb((prev) => {
+              const exists = prev.products.some((p) => p.id === savedProduct.id);
+              return {
+                ...prev,
+                products: exists
+                  ? prev.products.map((p) => (p.id === savedProduct.id ? savedProduct : p))
+                  : [savedProduct, ...prev.products]
+              };
+            });
+            showToast(`Zapisano „${savedProduct.name}” w Twojej bazie.`);
+          }}
+          onSaveMealAndOptionalProduct={(entry, newOrUpdatedProduct) => {
+            updateDb((prev) => {
+              const nextProducts = newOrUpdatedProduct
+                ? prev.products.some((p) => p.id === newOrUpdatedProduct.id)
+                  ? prev.products.map((p) =>
+                      p.id === newOrUpdatedProduct.id ? newOrUpdatedProduct : p
+                    )
+                  : [newOrUpdatedProduct, ...prev.products]
+                : prev.products;
+              const nextProductsMap = new Map(nextProducts.map((p) => [p.id, p]));
+              const nextFridge = entry.eaten
+                ? applyMealEatenDeltaToFridge(
+                    prev.fridgeItems ?? [],
+                    entry,
+                    true,
+                    recipesMap,
+                    nextProductsMap
+                  )
+                : prev.fridgeItems ?? [];
+              return {
+                ...prev,
+                products: nextProducts,
+                entries: [...prev.entries, entry],
+                fridgeItems: nextFridge
+              };
+            });
+            const label =
+              newOrUpdatedProduct?.name ||
+              (entry.productId ? productsMap.get(entry.productId)?.name : entry.customTitle) ||
+              'Produkt';
+            showToast(
+              newOrUpdatedProduct
+                ? `Dodano „${label}” na dziś i zapisano w bazie offline.`
+                : `Dodano „${label}” na dziś.`
+            );
+          }}
+          onFallbackToAiLabel={() =>
+            setAiMealLogState({
+              open: true,
+              slotId: barcodeScannerState.slotId,
+              initialMode: 'label'
+            })
+          }
+          onFallbackToManualProduct={(barcode) =>
+            setProductEditorState({ open: true, product: null, initialBarcode: barcode })
+          }
+        />
+      )}
+
+      {/* Add Meal Modal (Recipes / Products / Quick kcal) */}
       {addMealState.open && (
         <AddMealModal
           initialDate={selectedDate}
@@ -650,13 +1023,28 @@ export const App: React.FC = () => {
           productsMap={productsMap}
           onClose={() => setAddMealState({ open: false })}
           onAddEntries={(newEntries, replacedEntryId) =>
-            updateDb((prev) => ({
-              ...prev,
-              entries: [
-                ...prev.entries.filter((e) => e.id !== replacedEntryId),
-                ...newEntries
-              ]
-            }))
+            updateDb((prev) => {
+              let nextFridge = prev.fridgeItems ?? [];
+              for (const ne of newEntries) {
+                if (ne.eaten) {
+                  nextFridge = applyMealEatenDeltaToFridge(
+                    nextFridge,
+                    ne,
+                    true,
+                    recipesMap,
+                    productsMap
+                  );
+                }
+              }
+              return {
+                ...prev,
+                entries: [
+                  ...prev.entries.filter((e) => e.id !== replacedEntryId),
+                  ...newEntries
+                ],
+                fridgeItems: nextFridge
+              };
+            })
           }
         />
       )}
@@ -695,6 +1083,7 @@ export const App: React.FC = () => {
       {productEditorState.open && (
         <ProductEditorModal
           initialProduct={productEditorState.product}
+          initialBarcode={productEditorState.initialBarcode}
           onClose={() => setProductEditorState({ open: false })}
           onSave={(saved) =>
             updateDb((prev) => {
@@ -712,30 +1101,6 @@ export const App: React.FC = () => {
               ...prev,
               products: prev.products.filter((p) => p.id !== productId)
             }))
-          }
-        />
-      )}
-
-      {/* 3-Day Catering Menu Picker + Surprises Modal */}
-      {cateringModalOpen && (
-        <CateringMenuModal
-          initialStartDate={selectedDate}
-          settings={db.settings}
-          recipes={db.recipes}
-          entries={db.entries}
-          productsMap={productsMap}
-          onClose={() => setCateringModalOpen(false)}
-          onApplyPlan={(datesToClear, createdEntries) =>
-            updateDb((prev) => {
-              const clearSet = new Set(datesToClear);
-              return {
-                ...prev,
-                entries: [
-                  ...prev.entries.filter((e) => !clearSet.has(e.date)),
-                  ...createdEntries
-                ]
-              };
-            })
           }
         />
       )}
@@ -768,15 +1133,16 @@ export const App: React.FC = () => {
           pendingQueue={pendingAiQueue}
           onUpdatePendingQueue={handleUpdatePendingAiQueue}
           onApplyProposal={handleApplyAiProposal}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => openSettings('aiAssistant')}
           onClose={() => setAiModalState({ open: false })}
         />
       )}
 
       {/* Settings & Backup Modal */}
-      {settingsOpen && (
+      {settingsModalState.open && (
         <SettingsModal
           db={db}
+          initialOpenSection={settingsModalState.initialSection}
           isPersistentStorage={isPersistentStorage}
           canInstallPwa={Boolean(installPrompt)}
           integrationConfig={integrationConfig}
@@ -789,7 +1155,7 @@ export const App: React.FC = () => {
           }}
           onSaveIntegrationConfig={handleSaveIntegrationConfig}
           onTriggerSyncNow={runGithubSync}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => setSettingsModalState({ open: false })}
           onSaveSettings={(nextSettings: UserSettings, initialWeightKg?: number) =>
             updateDb((prev) => {
               let nextWeights = prev.weights;

@@ -1,4 +1,13 @@
-import { Product, Recipe, RecipeGroup, RecipeIngredient, ShopCategory } from '../types';
+import {
+  AiMealBreakdownItem,
+  FridgeItem,
+  Macros,
+  Product,
+  Recipe,
+  RecipeGroup,
+  RecipeIngredient,
+  ShopCategory
+} from '../types';
 import { calcRecipeMacros, makeId, round2 } from './nutrition';
 
 export interface AiRecipeProposal {
@@ -663,5 +672,765 @@ Wymagany schemat JSON:
     beforeRecipe: baseRecipe ?? undefined,
     afterRecipe,
     newProducts
+  };
+}
+
+export interface FridgeAiProposal {
+  name: string;
+  slotId: string;
+  prepMinutes: number;
+  summary: string;
+  ingredients: RecipeIngredient[];
+  steps: string[];
+  notes?: string;
+  macros: Macros;
+}
+
+/**
+ * Generates a one-off meal recipe directly from current fridge leftovers using Gemini API.
+ * Designed to be added directly to Today/Planer without cluttering the permanent recipe catalog
+ * (while optionally allowing the user to save it permanently if they love it).
+ */
+export async function runGeminiFridgeRecipe(params: {
+  fridgeItems: FridgeItem[];
+  products: Product[];
+  slotId: string;
+  slotName: string;
+  targetMealKcal: number;
+  remainingDayKcal?: number;
+  remainingDayProtein?: number;
+  avoidNames?: string[];
+  userNote?: string;
+  apiKey: string;
+  model: string;
+}): Promise<FridgeAiProposal> {
+  const {
+    fridgeItems,
+    products,
+    slotId,
+    slotName,
+    targetMealKcal,
+    remainingDayKcal,
+    remainingDayProtein,
+    avoidNames,
+    userNote,
+    apiKey,
+    model
+  } = params;
+  const cleanKey = apiKey.trim();
+  if (!cleanKey) {
+    throw new Error('Brak klucza Gemini API. Dodaj bezpłatny klucz w Ustawieniach (Asystent AI).');
+  }
+  if (fridgeItems.length === 0) {
+    throw new Error('Lodówka jest pusta — dodaj najpierw produkty, które masz w domu.');
+  }
+
+  const productsMap = new Map(products.map((p) => [p.id, p]));
+  const fridgeCatalog = fridgeItems
+    .map((f) => {
+      const p = productsMap.get(f.productId);
+      if (!p) return null;
+      return {
+        productId: p.id,
+        name: p.name,
+        availableGrams: Math.round(f.grams),
+        kcalPer100g: p.kcalPer100g,
+        proteinPer100g: p.proteinPer100g,
+        fatPer100g: p.fatPer100g,
+        carbsPer100g: p.carbsPer100g
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+  if (fridgeCatalog.length === 0) {
+    throw new Error('Nie znaleziono produktów z lodówki w bazie.');
+  }
+
+  // Also include basic pantry fats/spices so AI can add e.g. 5g oil or ketchup if helpful
+  const pantryCatalog = products
+    .filter((p) => p.category === 'fats_spices')
+    .slice(0, 12)
+    .map((p) => ({
+      productId: p.id,
+      name: p.name,
+      kcalPer100g: p.kcalPer100g,
+      p: p.proteinPer100g,
+      f: p.fatPer100g,
+      c: p.carbsPer100g
+    }));
+
+  const safeTargetKcal = Math.max(150, Math.min(1100, Math.round(targetMealKcal)));
+  const proteinHint =
+    remainingDayProtein !== undefined && remainingDayProtein > 10
+      ? ` Użytkownikowi brakuje dziś jeszcze ok. ${Math.round(remainingDayProtein)} g białka — postaraj się dobrze domknąć białko.`
+      : '';
+  const strictCapNote =
+    remainingDayKcal !== undefined && remainingDayKcal <= safeTargetKcal + 80
+      ? `WAŻNE: użytkownikowi zostało dziś tylko ok. ${Math.max(150, Math.round(remainingDayKcal))} kcal — NIE przekraczaj tej kwoty (dostosuj mniejsze gramatury składników).${proteinHint}`
+      : `Celuj w około ${safeTargetKcal} kcal (posiłek: ${slotName}) i solidną porcję białka.${proteinHint}`;
+  const avoidList = (avoidNames ?? []).map((n) => n.trim()).filter(Boolean);
+  const avoidNote =
+    avoidList.length > 0
+      ? `\n6. NIE powtarzaj żadnego z poprzednich pomysłów ani bardzo podobnego dania: ${avoidList.join('; ')}. Zaproponuj inną technikę, formę albo zestawienie składników.`
+      : '';
+
+  const systemInstruction = `Jesteś praktycznym kucharzem-dietetykiem w polskiej aplikacji FitPlan.
+Twoim zadaniem jest ułożyć JEDNO proste, smaczne, realistyczne danie (pod air fryer, patelnię, mikrofalę lub na zimno) WYŁĄCZNIE z produktów dostępnych w lodówce użytkownika (plus ewentualnie drobne dodatki typu olej/masło/ketchup ze spiżarni).
+Zasady:
+1. Zwróć WYŁĄCZNIE poprawny JSON bez markdown.
+2. Używaj wyłącznie productId z listy "lodówka" lub "spiżarnia".
+3. Dla produktów z lodówki NIE przekraczaj availableGrams — staraj się dobrze wykorzystać dostępne resztki.
+4. ${strictCapNote}
+5. Kroki przygotowania (3-5 krótkich, konkretnych kroków po polsku z gramaturami i czasem/temperaturą).${avoidNote}
+
+Schemat JSON:
+{
+  "name": "Krótka apetyczna nazwa dania po polsku",
+  "summary": "1 zdanie dlaczego to danie dobrze wykorzystuje lodówkę",
+  "prepMinutes": 15,
+  "ingredients": [{ "productId": "...", "grams": 150, "unitLabel": "np. 1 porcja" }],
+  "steps": ["Krok 1...", "Krok 2..."],
+  "notes": "Opcjonalna krótka wskazówka"
+}`;
+
+  const userPayload = {
+    posilek: slotName,
+    celKcalPosilku: safeTargetKcal,
+    pozostaloDzisKcal: remainingDayKcal !== undefined ? Math.round(remainingDayKcal) : undefined,
+    pozostaloDzisBialkoG:
+      remainingDayProtein !== undefined ? Math.round(remainingDayProtein) : undefined,
+    niePowtarzaj: avoidList.length > 0 ? avoidList : undefined,
+    uwagaUzytkownika: userNote?.trim() || 'Brak dodatkowych uwag — ma być szybko i smacznie.',
+    lodowka: fridgeCatalog,
+    spizarniaOpcjonalna: pantryCatalog
+  };
+
+  const callModel = async (modelName: string, disableThinking: boolean, timeoutMs: number) => {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      modelName
+    )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    const generationConfig: Record<string, unknown> = {
+      temperature: avoidList.length > 0 ? 0.72 : 0.48,
+      maxOutputTokens: 700,
+      responseMimeType: 'application/json'
+    };
+    if (disableThinking) {
+      generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    }
+    try {
+      return await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts: [{ text: JSON.stringify(userPayload) }] }],
+          generationConfig
+        })
+      });
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
+
+  // Prefer fast flash-lite first for snappy interactive fridge recipes, then fall back to user's model
+  const configured = model.trim() || 'gemini-flash-latest';
+  const candidateModels = Array.from(
+    new Set(['gemini-flash-lite-latest', configured, 'gemini-flash-latest'])
+  );
+
+  let res: Response | null = null;
+  let lastError: string | null = null;
+
+  for (const candidate of candidateModels) {
+    try {
+      let attempt = await callModel(candidate, true, 12000);
+      if (attempt.status === 400) {
+        attempt = await callModel(candidate, false, 15000);
+      }
+      if (attempt.ok) {
+        res = attempt;
+        break;
+      }
+      if (attempt.status === 403) {
+        res = attempt;
+        break;
+      }
+      // Try next candidate on 404 / 429 / 5xx
+      res = attempt;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        lastError = `Model ${candidate} nie odpowiedział w czasie (timeout).`;
+      } else {
+        lastError = 'Brak połączenia z Gemini API.';
+      }
+    }
+  }
+
+  if (!res) {
+    throw new Error(lastError || 'Nie udało się połączyć z Gemini API. Spróbuj ponownie.');
+  }
+
+  if (!res.ok) {
+    let apiMsg = '';
+    try {
+      const errJson = await res.json();
+      apiMsg = errJson?.error?.message ? ` (${String(errJson.error.message).slice(0, 120)})` : '';
+    } catch {
+      // ignore
+    }
+    if (res.status === 400 || res.status === 403) {
+      throw new Error(`Nieprawidłowy klucz Gemini API lub brak dostępu.${apiMsg}`);
+    }
+    if (res.status === 429) {
+      throw new Error(`Przekroczono limit zapytań Gemini (429). Spróbuj za chwilę.${apiMsg}`);
+    }
+    throw new Error(`Błąd Gemini API (HTTP ${res.status})${apiMsg}`);
+  }
+
+  const data = await res.json();
+  const rawText: string =
+    data?.candidates?.[0]?.content?.parts
+      ?.map((p: { text?: string }) => p.text ?? '')
+      .join('') ?? '';
+
+  if (!rawText.trim()) {
+    throw new Error('Gemini zwrócił pustą odpowiedź. Spróbuj ponownie.');
+  }
+
+  let parsed: {
+    name?: string;
+    summary?: string;
+    prepMinutes?: number;
+    ingredients?: Array<{ productId?: string; grams?: number; unitLabel?: string }>;
+    steps?: string[];
+    notes?: string;
+  };
+  try {
+    const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+    parsed = JSON.parse(cleaned);
+  } catch {
+    throw new Error('Nie udało się odczytać odpowiedzi JSON z Gemini.');
+  }
+
+  const fridgeLimitMap = new Map(fridgeItems.map((f) => [f.productId, f.grams]));
+  const validIngredients: RecipeIngredient[] = [];
+  for (const ing of parsed.ingredients ?? []) {
+    if (!ing?.productId || !productsMap.has(ing.productId)) continue;
+    let grams = Math.max(1, Math.round(Number(ing.grams) || 0));
+    const fridgeLimit = fridgeLimitMap.get(ing.productId);
+    if (fridgeLimit !== undefined && grams > fridgeLimit) {
+      grams = Math.max(1, Math.round(fridgeLimit));
+    }
+    validIngredients.push({
+      productId: ing.productId,
+      grams,
+      unitLabel: ing.unitLabel?.trim() || undefined
+    });
+  }
+
+  if (validIngredients.length === 0) {
+    throw new Error('AI nie dobrało żadnych poprawnych składników z Twojej lodówki.');
+  }
+
+  const tempRecipe: Recipe = {
+    id: 'tmp_fridge_ai',
+    code: 'AI',
+    name: parsed.name?.trim() || 'Danie z lodówki (AI)',
+    mealTypes: [slotId],
+    group: 'inne',
+    prepMinutes: Math.max(1, Math.min(120, Math.round(Number(parsed.prepMinutes) || 15))),
+    sourceKind: 'homemade',
+    inPlanner: false,
+    ingredients: validIngredients,
+    steps: Array.isArray(parsed.steps)
+      ? parsed.steps.map((s) => String(s).trim()).filter(Boolean)
+      : []
+  };
+
+  const macros = calcRecipeMacros(tempRecipe, productsMap);
+
+  return {
+    name: tempRecipe.name,
+    slotId,
+    prepMinutes: tempRecipe.prepMinutes,
+    summary:
+      parsed.summary?.trim() ||
+      'Jednorazowe danie ułożone z produktów dostępnych w Twojej lodówce.',
+    ingredients: validIngredients,
+    steps: tempRecipe.steps,
+    notes: parsed.notes?.trim() || undefined,
+    macros
+  };
+}
+
+/**
+ * Quickly estimates kcal/macros per 100 g and shop category for a custom grocery product
+ * typed by the user in the Fridge view (e.g. "frytki mrożone", "kabanosy", "pierogi z mięsem").
+ */
+export async function estimateProductMacrosWithGemini(params: {
+  name: string;
+  apiKey: string;
+  model: string;
+}): Promise<Omit<Product, 'id' | 'updatedAt'>> {
+  const { name, apiKey, model } = params;
+  const cleanKey = apiKey.trim();
+  const cleanName = name.trim();
+  if (!cleanKey) {
+    return {
+      name: cleanName,
+      category: 'other',
+      kcalPer100g: 0,
+      proteinPer100g: 0,
+      fatPer100g: 0,
+      carbsPer100g: 0,
+      sourceKind: 'ready',
+      incompleteMacros: true
+    };
+  }
+
+  const systemInstruction = `Jesteś dietetykiem w polskiej aplikacji FitPlan.
+Dla podanej nazwy produktu spożywczego zwróć typowe wartości odżywcze na 100 g (jak na etykietach w polskich sklepach typu Biedronka/Lidl) oraz kategorię.
+Zwróć WYŁĄCZNIE poprawny JSON:
+{
+  "category": "meat" | "dairy" | "produce" | "grains" | "fats_spices" | "sweets_snacks" | "other",
+  "kcalPer100g": 150,
+  "proteinPer100g": 3.5,
+  "fatPer100g": 5.0,
+  "carbsPer100g": 23.0,
+  "packGrams": 750,
+  "packName": "paczka 750 g"
+}
+Pola packGrams i packName są opcjonalne (pomiń, jeśli produkt kupuje się na wagę).`;
+
+  const callModel = async (modelName: string, disableThinking: boolean) => {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      modelName
+    )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 9000);
+    const generationConfig: Record<string, unknown> = {
+      temperature: 0.15,
+      maxOutputTokens: 250,
+      responseMimeType: 'application/json'
+    };
+    if (disableThinking) {
+      generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    }
+    try {
+      return await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts: [{ text: `Produkt: ${cleanName}` }] }],
+          generationConfig
+        })
+      });
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
+
+  try {
+    const candidateModels = Array.from(
+      new Set(['gemini-flash-lite-latest', model.trim() || 'gemini-flash-latest'])
+    );
+    let res: Response | null = null;
+    for (const candidate of candidateModels) {
+      try {
+        let attempt = await callModel(candidate, true);
+        if (attempt.status === 400) {
+          attempt = await callModel(candidate, false);
+        }
+        if (attempt.ok) {
+          res = attempt;
+          break;
+        }
+      } catch {
+        // try next
+      }
+    }
+    if (!res || !res.ok) throw new Error('Gemini unavailable');
+    const data = await res.json();
+    const rawText: string =
+      data?.candidates?.[0]?.content?.parts
+        ?.map((p: { text?: string }) => p.text ?? '')
+        .join('') ?? '';
+    const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+    const parsed = JSON.parse(cleaned) as {
+      category?: string;
+      kcalPer100g?: number;
+      proteinPer100g?: number;
+      fatPer100g?: number;
+      carbsPer100g?: number;
+      packGrams?: number;
+      packName?: string;
+    };
+
+    const cat: ShopCategory = VALID_SHOP_CATS.has(parsed.category as ShopCategory)
+      ? (parsed.category as ShopCategory)
+      : 'other';
+
+    return {
+      name: cleanName.charAt(0).toUpperCase() + cleanName.slice(1),
+      category: cat,
+      kcalPer100g: Math.max(0, round2(Number(parsed.kcalPer100g) || 0)),
+      proteinPer100g: Math.max(0, round2(Number(parsed.proteinPer100g) || 0)),
+      fatPer100g: Math.max(0, round2(Number(parsed.fatPer100g) || 0)),
+      carbsPer100g: Math.max(0, round2(Number(parsed.carbsPer100g) || 0)),
+      packGrams:
+        parsed.packGrams && Number(parsed.packGrams) > 0
+          ? Math.round(Number(parsed.packGrams))
+          : undefined,
+      packName: parsed.packName?.trim() || undefined,
+      sourceKind: 'ready',
+      incompleteMacros: !(Number(parsed.kcalPer100g) > 0)
+    };
+  } catch {
+    return {
+      name: cleanName.charAt(0).toUpperCase() + cleanName.slice(1),
+      category: 'other',
+      kcalPer100g: 0,
+      proteinPer100g: 0,
+      fatPer100g: 0,
+      carbsPer100g: 0,
+      sourceKind: 'ready',
+      incompleteMacros: true
+    };
+  }
+}
+
+export interface AiMealEstimate {
+  title: string;
+  source: 'photo' | 'label' | 'text';
+  confidence: 'high' | 'medium' | 'estimate';
+  note: string;
+  items: AiMealBreakdownItem[];
+  totals: Macros;
+}
+
+export function sumAiBreakdown(items: AiMealBreakdownItem[]): Macros {
+  let kcal = 0;
+  let protein = 0;
+  let fat = 0;
+  let carbs = 0;
+  for (const it of items) {
+    kcal += Number(it.kcal) || 0;
+    protein += Number(it.protein) || 0;
+    fat += Number(it.fat) || 0;
+    carbs += Number(it.carbs) || 0;
+  }
+  return {
+    kcal: Math.round(kcal),
+    protein: round2(protein),
+    fat: round2(fat),
+    carbs: round2(carbs)
+  };
+}
+
+/**
+ * Analyzes a meal from a photo (plate or nutrition label) and/or Polish text description
+ * using Gemini Vision / Flash. Returns an itemized breakdown so the user can quickly
+ * verify, tweak, or ask AI for a targeted correction before saving to their daily log.
+ */
+export async function analyzeMealWithGemini(params: {
+  mode: 'photo' | 'label' | 'text';
+  description?: string;
+  imageBase64?: string;
+  imageMimeType?: string;
+  conservativeMode: boolean;
+  products?: Product[];
+  previousEstimate?: {
+    title: string;
+    items: AiMealBreakdownItem[];
+    note?: string;
+  };
+  correctionNote?: string;
+  apiKey: string;
+  model: string;
+}): Promise<AiMealEstimate> {
+  const {
+    mode,
+    description,
+    imageBase64,
+    imageMimeType,
+    conservativeMode,
+    products,
+    previousEstimate,
+    correctionNote,
+    apiKey,
+    model
+  } = params;
+  const cleanKey = apiKey.trim();
+  if (!cleanKey) {
+    throw new Error('Brak klucza Gemini API. Dodaj go w Ustawieniach -> Asystent AI.');
+  }
+  const hasCorrection = Boolean(previousEstimate && correctionNote?.trim());
+  if (!imageBase64 && !(description && description.trim()) && !hasCorrection) {
+    throw new Error('Dodaj zdjęcie albo wpisz krótki opis posiłku.');
+  }
+
+  // Pick up to 12 most relevant products from the user's local catalog as verified macro hints
+  const searchBasis = [description ?? '', correctionNote ?? ''].join(' ').trim();
+  const matchedCatalogProducts =
+    products && products.length > 0 && searchBasis
+      ? products
+          .filter((p) => !p.incompleteMacros && p.kcalPer100g > 0)
+          .map((p) => ({ p, score: scoreNameMatch(searchBasis, p.name) }))
+          .filter((x) => x.score >= 35)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 12)
+          .map(({ p }) => ({
+            name: p.name,
+            kcalPer100g: p.kcalPer100g,
+            proteinPer100g: p.proteinPer100g,
+            fatPer100g: p.fatPer100g,
+            carbsPer100g: p.carbsPer100g
+          }))
+      : [];
+
+  const conservativeRule = conservativeMode
+    ? 'TRYB BEZPIECZNY NA REDUKCJĘ (WŁĄCZONY): uwzględniaj realistyczny ukryty tłuszcz (np. 8–10 g oleju/masła lub śmietany) TYLKO w daniach smażonych, domowych obiadach, zupach/sosach ze śmietaną lub daniach z restauracji (chyba że użytkownik napisał „bez tłuszczu / na parze / air fryer”). NIGDY nie zawyżaj kalorii ani tłuszczu dla konkretnych produktów paczkowanych, chudych, „z szynki”, „High Protein”, „light/fit” ani „bez dodatku cukru”!'
+    : 'TRYB STANDARDOWY: podaj najbardziej typowy, realistyczny szacunek bez zawyżania.';
+
+  const modeHint = hasCorrection
+    ? 'Użytkownik prosi o POPRAWKĘ poprzedniego wyliczenia posiłku. Zachowaj niezmienione składniki z poprzedniego wyliczenia, a precyzyjnie skoryguj tylko te pozycje, na które zwrócił uwagę użytkownik.'
+    : mode === 'label'
+      ? 'Użytkownik przesłał ZDJĘCIE ETYKIETY / TABELI WARTOŚCI ODŻYWCZYCH. Odczytaj dokładne wartości z etykiety i przelicz na zjedzoną porcję (jeśli w opisie podano np. „pół opakowania” lub gramaturę, użyj tego; w przeciwnym razie użyj pełnego opakowania albo 100 g i wyraźnie napisz to w polu note). Ustaw confidence na "high".'
+      : mode === 'photo'
+        ? 'Użytkownik przesłał ZDJĘCIE POSIŁKU (np. domowy obiad, kanapki, danie z miasta) i ewentualnie doprecyzowanie. Rozbij talerz na konkretne składniki (np. mięso/białko, ziemniaki/ryż/pieczywo, surówka, sos/tłuszcz do smażenia) z realistyczną gramaturą.'
+        : 'Użytkownik podał OPIS TEKSTOWY posiłku (bez zdjęcia). Rozbij opis na konkretne składniki z typowymi polskimi porcjami (np. 1 kromka chleba ~35 g, 1 mała kromka weka/bułki paryskiej ~18–20 g, 1 jajko ~55 g, 1 łyżka oliwy ~10 g) albo dokładnymi gramaturami podanymi przez użytkownika.';
+
+  const systemInstruction = `Jesteś precyzyjnym polskim dietetykiem-kalkulatorem kalorii w aplikacji FitPlan, ze świetną znajomością etykiet produktów z polskich sklepów (Biedronka, Lidl, Dino, Żabka, Auchan).
+${modeHint}
+${conservativeRule}
+
+KRYTYCZNE ZASADY DOKŁADNOŚCI DLA POLSKICH PRODUKTÓW:
+1. NIGDY nie podmieniaj nazwanego chudego / wysokobiałkowego / bezcukrowego produktu na tłustszy lub słodzony odpowiednik generyczny!
+   - Przykłady polskich etykiet (traktuj jako punkty odniesienia):
+     • Kiełbasa / parówki „z szynki” lub Biedronka „Kraina Wędlin Select” (wysoka mięsność 85–95%): ok. 230–255 kcal, 17–19 g białka, 16–19 g tłuszczu / 100 g (NIE licz jak tłustej zwykłej kiełbasy 12 g białka / 25 g tłuszczu!).
+     • Ser żółty „High Protein” (np. Lidl Pilos High Protein, Mlekovita/Hochland High Protein): ok. 200–225 kcal, 32–35 g białka, 6–8 g tłuszczu / 100 g.
+     • Ser żółty „Light / Fit” (np. Pilos Gouda Light 15%): ok. 250–265 kcal, 28–31 g białka, 14–16 g tłuszczu / 100 g.
+     • Ketchup „bez dodatku cukru” (Kotlin, Pudliszki, Roleski, Madero): ok. 42–60 kcal, 1–2 g białka, 0–0.5 g tłuszczu, 9–13 g węgli / 100 g (30 g to ok. 14–18 kcal, NIE 30 kcal jak zwykły ketchup z cukrem!).
+     • Skyr naturalny (Piątnica, Pilos, Fruvita): ok. 62–66 kcal, 11–12 g białka, 0 g tłuszczu, 4 g węgli / 100 g.
+2. Jeśli w wiadomości podano „referencyjneProduktyZBazy”, a składnik wyraźnie odpowiada któremuś z nich — użyj wartości makro z bazy użytkownika.
+3. Zwróć WYŁĄCZNIE poprawny JSON (bez markdown i bez dodatkowego tekstu).
+4. Nazwy składników i tytułu mają być krótkie, naturalne po polsku i wiernie oddawać produkt podany przez użytkownika.
+5. Każdy składnik musi mieć realistyczne grams, kcal, protein, fat, carbs (zaokrąglone do 1 miejsca po przecinku; kcal jako liczba całkowita).
+6. Sprawdź spójność matematyczną: kcal każdego składnika musi być bliskie 4*protein + 9*fat + 4*carbs.
+7. Pole "note" to 1 krótkie zdanie po polsku: jakie założenie przyjęto (np. wagi sztuk/kromek lub który konkretny wariant produktu przyjęto).
+
+Schemat JSON:
+{
+  "title": "Krótka nazwa całego posiłku po polsku",
+  "confidence": "high" | "medium" | "estimate",
+  "note": "1 krótkie zdanie o przyjętych założeniach",
+  "items": [
+    { "name": "Nazwa składnika", "grams": 150, "kcal": 240, "protein": 31, "fat": 6, "carbs": 12 }
+  ]
+}`;
+
+  const parts: Array<Record<string, unknown>> = [];
+  if (imageBase64) {
+    parts.push({
+      inlineData: {
+        mimeType: imageMimeType || 'image/jpeg',
+        data: imageBase64
+      }
+    });
+  }
+
+  const textBlocks: string[] = [];
+  if (hasCorrection && previousEstimate) {
+    textBlocks.push(
+      `Poprzednie wyliczenie (JSON): ${JSON.stringify({
+        title: previousEstimate.title,
+        note: previousEstimate.note,
+        items: previousEstimate.items
+      })}`
+    );
+    if (description?.trim()) {
+      textBlocks.push(`Pierwotny opis użytkownika: ${description.trim()}`);
+    }
+    textBlocks.push(`POPRAWKA UŻYTKOWNIKA (zastosuj dokładnie): ${correctionNote!.trim()}`);
+  } else {
+    textBlocks.push(
+      description?.trim()
+        ? `Opis / doprecyzowanie użytkownika: ${description.trim()}`
+        : mode === 'label'
+          ? 'Odczytaj wartości z etykiety i policz makro.'
+          : 'Rozpoznaj posiłek ze zdjęcia i policz możliwie dokładnie kalorie i makroskładniki.'
+    );
+  }
+
+  if (matchedCatalogProducts.length > 0) {
+    textBlocks.push(
+      `referencyjneProduktyZBazy (użyj, jeśli pasują do składnika): ${JSON.stringify(
+        matchedCatalogProducts
+      )}`
+    );
+  }
+
+  parts.push({ text: textBlocks.join('\n\n') });
+
+  const callModel = async (
+    modelName: string,
+    thinkingBudget: number | null,
+    timeoutMs: number
+  ) => {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      modelName
+    )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    const generationConfig: Record<string, unknown> = {
+      temperature: 0.15,
+      maxOutputTokens: 2500,
+      responseMimeType: 'application/json'
+    };
+    if (thinkingBudget !== null) {
+      generationConfig.thinkingConfig = { thinkingBudget };
+    }
+    try {
+      return await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts }],
+          generationConfig
+        })
+      });
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
+
+  // For vision/nutrition accuracy prefer full flash first with reasoning enabled, then fallback
+  const configured = model.trim() || 'gemini-flash-latest';
+  const candidateModels = Array.from(
+    new Set([configured, 'gemini-flash-latest', 'gemini-flash-lite-latest'])
+  );
+
+  let res: Response | null = null;
+  let lastError: string | null = null;
+
+  for (const candidate of candidateModels) {
+    try {
+      // Allow brief reasoning (thinkingBudget: 1024) so Gemini accurately recalls Polish retail labels & checks math
+      let attempt = await callModel(candidate, 1024, 24000);
+      if (attempt.status === 400) {
+        // Fallback if a model variant doesn't accept thinkingConfig
+        attempt = await callModel(candidate, null, 24000);
+      }
+      if (attempt.ok || attempt.status === 403) {
+        res = attempt;
+        break;
+      }
+      res = attempt;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        lastError = `Model ${candidate} nie odpowiedział w czasie (timeout).`;
+      } else {
+        lastError = 'Brak połączenia z Gemini API.';
+      }
+    }
+  }
+
+  if (!res) {
+    throw new Error(lastError || 'Nie udało się połączyć z Gemini API.');
+  }
+
+  if (!res.ok) {
+    let apiMsg = '';
+    try {
+      const errJson = await res.json();
+      apiMsg = errJson?.error?.message ? ` (${String(errJson.error.message).slice(0, 120)})` : '';
+    } catch {
+      // ignore
+    }
+    if (res.status === 400 || res.status === 403) {
+      throw new Error(`Nieprawidłowy klucz Gemini API lub brak dostępu.${apiMsg}`);
+    }
+    if (res.status === 429) {
+      throw new Error(`Przekroczono limit zapytań Gemini (429). Spróbuj za chwilę.${apiMsg}`);
+    }
+    throw new Error(`Błąd Gemini API (HTTP ${res.status})${apiMsg}`);
+  }
+
+  const data = await res.json();
+  const rawParts: Array<{ text?: string; thought?: boolean }> =
+    data?.candidates?.[0]?.content?.parts ?? [];
+  const rawText: string = rawParts
+    .filter((p) => !p.thought)
+    .map((p) => p.text ?? '')
+    .join('');
+
+  if (!rawText.trim()) {
+    throw new Error('Gemini zwrócił pustą odpowiedź. Spróbuj ponownie.');
+  }
+
+  let parsed: {
+    title?: string;
+    confidence?: string;
+    note?: string;
+    items?: Array<{
+      name?: string;
+      grams?: number;
+      kcal?: number;
+      protein?: number;
+      fat?: number;
+      carbs?: number;
+    }>;
+  };
+  try {
+    const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    const jsonSlice =
+      firstBrace >= 0 && lastBrace > firstBrace ? cleaned.slice(firstBrace, lastBrace + 1) : cleaned;
+    parsed = JSON.parse(jsonSlice);
+  } catch {
+    throw new Error('Nie udało się odczytać odpowiedzi JSON z Gemini. Spróbuj ponownie.');
+  }
+
+  const validItems: AiMealBreakdownItem[] = (parsed.items ?? [])
+    .filter((it) => it && typeof it.name === 'string' && it.name.trim().length > 0)
+    .map((it) => ({
+      name: String(it.name).trim(),
+      grams: Math.max(1, Math.round(Number(it.grams) || 100)),
+      kcal: Math.max(0, Math.round(Number(it.kcal) || 0)),
+      protein: Math.max(0, round2(Number(it.protein) || 0)),
+      fat: Math.max(0, round2(Number(it.fat) || 0)),
+      carbs: Math.max(0, round2(Number(it.carbs) || 0))
+    }));
+
+  if (validItems.length === 0) {
+    throw new Error('AI nie rozpoznało żadnych składników. Dopisz krótki opis i spróbuj ponownie.');
+  }
+
+  const confidence: 'high' | 'medium' | 'estimate' =
+    parsed.confidence === 'high' || parsed.confidence === 'medium' || parsed.confidence === 'estimate'
+      ? parsed.confidence
+      : mode === 'label'
+        ? 'high'
+        : 'medium';
+
+  return {
+    title: parsed.title?.trim() || 'Posiłek (AI)',
+    source: imageBase64 ? (mode === 'label' ? 'label' : 'photo') : 'text',
+    confidence,
+    note:
+      parsed.note?.trim() ||
+      (conservativeMode
+        ? 'Oszacowano z bezpiecznym marginesem pod redukcję.'
+        : 'Standardowe oszacowanie porcji.'),
+    items: validItems,
+    totals: sumAiBreakdown(validItems)
   };
 }

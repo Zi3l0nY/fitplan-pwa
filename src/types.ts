@@ -1,4 +1,4 @@
-export type TabId = 'today' | 'plan' | 'shopping' | 'recipes' | 'progress';
+export type TabId = 'today' | 'kitchen' | 'history' | 'progress';
 
 export type SourceKind = 'homemade' | 'ready';
 
@@ -43,6 +43,8 @@ export interface Product {
   id: string;
   name: string;
   brand?: string;
+  /** Optional EAN/UPC barcode for instant offline re-scanning */
+  barcode?: string;
   category: ShopCategory;
   kcalPer100g: number;
   proteinPer100g: number;
@@ -86,6 +88,15 @@ export interface Recipe {
   updatedAt?: number;
 }
 
+export interface AiMealBreakdownItem {
+  name: string;
+  grams: number;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+}
+
 export interface PlannedMealEntry {
   id: string;
   date: string; // YYYY-MM-DD
@@ -104,6 +115,20 @@ export interface PlannedMealEntry {
   batchTotalDays?: number;
   /** When true (default for multi-day batches), rounds packaged ingredients to whole store packs */
   snapToPacks?: boolean;
+  /** Optional ingredients for one-off AI fridge meals (kind: 'quick') so eaten-toggle deducts from fridge */
+  customIngredients?: RecipeIngredient[];
+  /** Optional cooking steps for one-off AI fridge meals */
+  customSteps?: string[];
+  /** Optional prep time in minutes for one-off AI fridge meals */
+  customPrepMinutes?: number;
+  /** Optional itemized breakdown from AI meal analysis (saved in history without storing photos) */
+  aiBreakdown?: AiMealBreakdownItem[];
+  /** AI confidence level for photo/label/text meal estimates */
+  aiConfidence?: 'high' | 'medium' | 'estimate';
+  /** Short AI note about assumptions (e.g. frying oil, sauce) */
+  aiNote?: string;
+  /** How this AI meal was logged */
+  aiSource?: 'photo' | 'label' | 'text';
   isSurprise?: boolean;
   reducedForSurprise?: boolean;
   updatedAt?: number;
@@ -122,6 +147,37 @@ export interface CustomShoppingItem {
   amountText?: string;
   category: ShopCategory;
   checked: boolean;
+  updatedAt?: number;
+}
+
+export interface ShoppingTemplateMeal {
+  slotId: string;
+  recipeId: string;
+  /** Number of days within the template (typically 1..3) */
+  days: number;
+  servings?: number;
+}
+
+export interface ShoppingTemplateItem {
+  productId: string;
+  grams: number;
+}
+
+export interface ShoppingTemplate {
+  id: string;
+  name: string;
+  description?: string;
+  days: number;
+  meals: ShoppingTemplateMeal[];
+  extraItems?: ShoppingTemplateItem[];
+  /** When true (default when undefined), automatically scales meal portions to match user's daily targetKcal */
+  autoScaleToTarget?: boolean;
+  updatedAt?: number;
+}
+
+export interface FridgeItem {
+  productId: string;
+  grams: number;
   updatedAt?: number;
 }
 
@@ -149,6 +205,8 @@ export interface UserSettings {
   mealSlots: MealSlotConfig[];
   /** Days of week (0=Sun..6=Sat) with Surprise treat + smaller dinner (default [3, 6] = Wed & Sat) */
   surpriseDaysOfWeek?: number[];
+  /** When true, shows the legacy planner-derived shopping list tab inside ShoppingView */
+  showLegacyPlannerShopping?: boolean;
   updatedAt?: number;
 }
 
@@ -161,6 +219,10 @@ export interface AppDatabase {
   weights: WeightEntry[];
   shoppingCheckedKeys: Record<string, boolean>;
   customShoppingItems: CustomShoppingItem[];
+  /** Reusable 3-day shopping list templates with assigned zero-waste dishes */
+  shoppingTemplates?: ShoppingTemplate[];
+  /** Live fridge inventory (added from shopping / manually, auto-deducted when meals are marked eaten) */
+  fridgeItems?: FridgeItem[];
   /** Epoch ms of last local modification (for cross-device Gist sync) */
   lastModifiedAt?: number;
   /** Soft-delete tombstones (key like "recipe:r_1" -> deletedAt ms) for safe multi-device merge */

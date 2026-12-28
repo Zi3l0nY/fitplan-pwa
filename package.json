@@ -9,6 +9,7 @@
     "preview": "vite preview --host"
   },
   "dependencies": {
+    "html5-qrcode": "^2.3.9",
     "idb-keyval": "^6.2.1",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",

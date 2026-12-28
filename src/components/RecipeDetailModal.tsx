@@ -27,6 +27,7 @@ import { FoodAvatar } from './FoodAvatar';
 interface RecipeDetailModalProps {
   recipe: Recipe;
   entry?: PlannedMealEntry;
+  initialServings?: number;
   productsMap: Map<string, Product>;
   mealSlots: MealSlotConfig[];
   onClose: () => void;
@@ -46,6 +47,7 @@ interface RecipeDetailModalProps {
 export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   recipe,
   entry,
+  initialServings,
   productsMap,
   mealSlots,
   onClose,
@@ -56,7 +58,9 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   onAiEditRecipe,
   onPlanRecipe
 }) => {
-  const [servings, setServings] = useState<number>(entry ? entry.servings : 1);
+  const [servings, setServings] = useState<number>(
+    entry ? entry.servings : initialServings && initialServings > 0 ? initialServings : 1
+  );
   const [snapToPacks, setSnapToPacks] = useState<boolean>(entry?.snapToPacks !== false);
 
   const batchCookable = isRecipeBatchCookable(recipe);
