@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Scale, Settings2, Sparkles, Target, Trash2, TrendingDown } from 'lucide-react';
 import {
+  DailyTargetSnapshot,
   PlannedMealEntry,
   Product,
   Recipe,
@@ -15,6 +16,7 @@ import {
   formatPolishLongDate,
   formatPolishShortDay,
   getGoalDeltaLabel,
+  getTargetsForDate,
   round2,
   sumMacros
 } from '../utils/nutrition';
@@ -22,6 +24,7 @@ import {
 interface ProgressViewProps {
   todayIso: string;
   settings: UserSettings;
+  dailyTargets?: Record<string, DailyTargetSnapshot>;
   weights: WeightEntry[];
   entries: PlannedMealEntry[];
   recipesMap: Map<string, Recipe>;
@@ -34,6 +37,7 @@ interface ProgressViewProps {
 export const ProgressView: React.FC<ProgressViewProps> = ({
   todayIso,
   settings,
+  dailyTargets,
   weights,
   entries,
   recipesMap,
@@ -285,8 +289,9 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
 
         <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
           {last7Days.map((d) => {
+            const dayTarget = getTargetsForDate(d.iso, settings, dailyTargets);
             const hPct = Math.min(100, Math.round((d.kcal / maxBarKcal) * 100));
-            const over = d.kcal > settings.targetKcal * 1.06;
+            const over = d.kcal > dayTarget.kcal * 1.06;
             return (
               <div key={d.iso} className="flex flex-col items-center gap-1 h-full justify-end">
                 <span className="text-[9.5px] font-bold text-[#5C6660]">

@@ -7,6 +7,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import {
+  DailyTargetSnapshot,
   MealSlotConfig,
   PlannedMealEntry,
   Product,
@@ -19,12 +20,14 @@ import {
   formatPlNumber,
   formatPolishLongDate,
   getRelativeDayTitle,
+  getTargetsForDate,
   sumMacros
 } from '../utils/nutrition';
 
 interface HistoryViewProps {
   todayIso: string;
   settings: UserSettings;
+  dailyTargets?: Record<string, DailyTargetSnapshot>;
   entries: PlannedMealEntry[];
   recipesMap: Map<string, Recipe>;
   productsMap: Map<string, Product>;
@@ -37,6 +40,7 @@ type RangeFilter = '7' | '30' | 'all';
 export const HistoryView: React.FC<HistoryViewProps> = ({
   todayIso,
   settings,
+  dailyTargets,
   entries,
   recipesMap,
   productsMap,
@@ -113,15 +117,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     }
     const totalKcal = groupedDays.reduce((s, d) => s + d.totals.kcal, 0);
     const totalProtein = groupedDays.reduce((s, d) => s + d.totals.protein, 0);
-    const daysInTarget = groupedDays.filter(
-      (d) => d.totals.kcal <= settings.targetKcal * 1.05
-    ).length;
+    const daysInTarget = groupedDays.filter((d) => {
+      const dayTarget = getTargetsForDate(d.iso, settings, dailyTargets);
+      return d.totals.kcal <= dayTarget.kcal * 1.05;
+    }).length;
     return {
       avgKcal: Math.round(totalKcal / groupedDays.length),
       avgProtein: Math.round(totalProtein / groupedDays.length),
       daysInTarget
     };
-  }, [groupedDays, settings.targetKcal]);
+  }, [groupedDays, settings, dailyTargets]);
 
   const toggleDate = (iso: string) => {
     setExpandedDates((prev) => ({ ...prev, [iso]: !prev[iso] }));
@@ -214,11 +219,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         <div className="space-y-3">
           {groupedDays.map(({ iso, entries: dayEntries, totals }) => {
             const isExpanded = Boolean(expandedDates[iso] || query.trim().length > 0);
+            const dayTarget = getTargetsForDate(iso, settings, dailyTargets);
             const ratio =
-              settings.targetKcal > 0
-                ? Math.min(100, Math.round((totals.kcal / settings.targetKcal) * 100))
+              dayTarget.kcal > 0
+                ? Math.min(100, Math.round((totals.kcal / dayTarget.kcal) * 100))
                 : 0;
-            const over = totals.kcal > settings.targetKcal * 1.03;
+            const over = totals.kcal > dayTarget.kcal * 1.03;
             const relTitle = getRelativeDayTitle(iso, todayIso);
             const showDateSub = relTitle === 'Dzisiaj' || relTitle === 'Wczoraj' || relTitle === 'Jutro';
 
@@ -259,7 +265,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                           {Math.round(totals.kcal)} kcal
                         </div>
                         <div className="text-[10.5px] text-[#6E7771] mt-0.5">
-                          z {settings.targetKcal}
+                          z {dayTarget.kcal}
                         </div>
                       </div>
                       <ChevronDown

@@ -39,6 +39,10 @@ export interface Macros {
   carbs: number;
 }
 
+export interface DailyTargetSnapshot extends Macros {
+  updatedAt?: number;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -223,6 +227,8 @@ export interface AppDatabase {
   shoppingTemplates?: ShoppingTemplate[];
   /** Live fridge inventory (added from shopping / manually, auto-deducted when meals are marked eaten) */
   fridgeItems?: FridgeItem[];
+  /** Historical daily kcal & macro target snapshots keyed by YYYY-MM-DD so past days keep the target active on that day */
+  dailyTargets?: Record<string, DailyTargetSnapshot>;
   /** Epoch ms of last local modification (for cross-device Gist sync) */
   lastModifiedAt?: number;
   /** Soft-delete tombstones (key like "recipe:r_1" -> deletedAt ms) for safe multi-device merge */

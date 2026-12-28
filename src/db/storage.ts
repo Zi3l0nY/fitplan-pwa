@@ -9,6 +9,7 @@ import {
 import {
   AppDatabase,
   CustomShoppingItem,
+  DailyTargetSnapshot,
   FridgeItem,
   PlannedMealEntry,
   Product,
@@ -16,7 +17,7 @@ import {
   ShoppingTemplate,
   WeightEntry
 } from '../types';
-import { DEFAULT_BODY_PROFILE } from '../utils/nutrition';
+import { DEFAULT_BODY_PROFILE, toISODate } from '../utils/nutrition';
 
 const DB_KEY = 'fitplan_pwa_db_v1';
 const FALLBACK_LS_KEY = 'fitplan_pwa_db_fallback_v1';
@@ -329,6 +330,25 @@ function upgradeAndSyncSeedCatalog(db: AppDatabase): { db: AppDatabase; changed:
     changed = true;
   }
 
+  // v10 migration: initialize per-day historical target snapshots so future target/weight changes
+  // never rewrite the calorie/macro target shown on past days.
+  let nextDailyTargets: Record<string, DailyTargetSnapshot> = { ...(db.dailyTargets ?? {}) };
+  if ((db.version ?? 1) < 10 || !db.dailyTargets) {
+    const now = Date.now();
+    for (const entry of nextEntries) {
+      if (!nextDailyTargets[entry.date]) {
+        nextDailyTargets[entry.date] = {
+          kcal: nextSettings.targetKcal,
+          protein: nextSettings.targetProtein,
+          fat: nextSettings.targetFat,
+          carbs: nextSettings.targetCarbs,
+          updatedAt: now
+        };
+      }
+    }
+    changed = true;
+  }
+
   if ((db.version ?? 1) < CURRENT_DB_VERSION) {
     changed = true;
   }
@@ -345,6 +365,7 @@ function upgradeAndSyncSeedCatalog(db: AppDatabase): { db: AppDatabase; changed:
       weights: nextWeights,
       shoppingTemplates: nextShoppingTemplates,
       fridgeItems: nextFridgeItems,
+      dailyTargets: nextDailyTargets,
       deletedIds: nextDeletedIds,
       lastModifiedAt: nextLastModifiedAt ?? Date.now()
     },
@@ -536,6 +557,43 @@ export function stampDatabaseMutation(prev: AppDatabase, next: AppDatabase): App
       ? next.settings
       : { ...next.settings, updatedAt: Math.max(now, next.settings.updatedAt ?? 0) };
 
+  // Keep per-day target snapshots up to date:
+  // - Whenever a day receives meal entries and doesn't have a snapshot yet, lock in current targets for that day.
+  // - Whenever targets change in settings (e.g. new weight or manual edit), update ONLY today's snapshot
+  //   so past days keep their historical target.
+  const nextDailyTargets: Record<string, DailyTargetSnapshot> = {
+    ...(next.dailyTargets ?? prev.dailyTargets ?? {})
+  };
+  const targetsChanged =
+    prev.settings.targetKcal !== settings.targetKcal ||
+    prev.settings.targetProtein !== settings.targetProtein ||
+    prev.settings.targetFat !== settings.targetFat ||
+    prev.settings.targetCarbs !== settings.targetCarbs;
+
+  if (prev.entries !== next.entries) {
+    for (const e of entries) {
+      if (!nextDailyTargets[e.date]) {
+        nextDailyTargets[e.date] = {
+          kcal: settings.targetKcal,
+          protein: settings.targetProtein,
+          fat: settings.targetFat,
+          carbs: settings.targetCarbs,
+          updatedAt: now
+        };
+      }
+    }
+  }
+  if (targetsChanged) {
+    const todayIso = toISODate(new Date());
+    nextDailyTargets[todayIso] = {
+      kcal: settings.targetKcal,
+      protein: settings.targetProtein,
+      fat: settings.targetFat,
+      carbs: settings.targetCarbs,
+      updatedAt: now
+    };
+  }
+
   // Prune very old tombstones (>90 days)
   const cutoff = now - TOMBSTONE_MAX_AGE_MS;
   for (const [k, ts] of Object.entries(nextDeletedIds)) {
@@ -553,6 +611,7 @@ export function stampDatabaseMutation(prev: AppDatabase, next: AppDatabase): App
     customShoppingItems,
     shoppingTemplates,
     fridgeItems,
+    dailyTargets: nextDailyTargets,
     deletedIds: nextDeletedIds,
     lastModifiedAt: now
   };
@@ -706,6 +765,36 @@ export function mergeDatabasesForSync(
       ? { ...(local.shoppingCheckedKeys ?? {}), ...(remote.shoppingCheckedKeys ?? {}) }
       : { ...(remote.shoppingCheckedKeys ?? {}), ...(local.shoppingCheckedKeys ?? {}) };
 
+  // Merge per-day target snapshots by updatedAt per date key
+  const mergedDailyTargets: Record<string, DailyTargetSnapshot> = {};
+  const allTargetDates = new Set<string>([
+    ...Object.keys(local.dailyTargets ?? {}),
+    ...Object.keys(remote.dailyTargets ?? {})
+  ]);
+  let dailyTargetsChangedLocal = false;
+  let dailyTargetsChangedRemote = false;
+  for (const dateKey of allTargetDates) {
+    const loc = local.dailyTargets?.[dateKey];
+    const rem = remote.dailyTargets?.[dateKey];
+    if (loc && !rem) {
+      mergedDailyTargets[dateKey] = loc;
+      dailyTargetsChangedRemote = true;
+    } else if (!loc && rem) {
+      mergedDailyTargets[dateKey] = rem;
+      dailyTargetsChangedLocal = true;
+    } else if (loc && rem) {
+      if ((rem.updatedAt ?? 0) > (loc.updatedAt ?? 0)) {
+        mergedDailyTargets[dateKey] = rem;
+        dailyTargetsChangedLocal = true;
+      } else if ((loc.updatedAt ?? 0) > (rem.updatedAt ?? 0)) {
+        mergedDailyTargets[dateKey] = loc;
+        dailyTargetsChangedRemote = true;
+      } else {
+        mergedDailyTargets[dateKey] = loc;
+      }
+    }
+  }
+
   const localChanged =
     deletedChangedLocal ||
     productsRes.changedFromLocal ||
@@ -716,6 +805,7 @@ export function mergeDatabasesForSync(
     templatesRes.changedFromLocal ||
     fridgeRes.changedFromLocal ||
     settingsChangedLocal ||
+    dailyTargetsChangedLocal ||
     remoteMod > localMod;
 
   const remoteNeedsPush =
@@ -728,6 +818,7 @@ export function mergeDatabasesForSync(
     templatesRes.changedFromRemote ||
     fridgeRes.changedFromRemote ||
     settingsChangedRemote ||
+    dailyTargetsChangedRemote ||
     localMod > remoteMod;
 
   const merged: AppDatabase = {
@@ -741,6 +832,7 @@ export function mergeDatabasesForSync(
     customShoppingItems: customShopRes.items,
     shoppingTemplates: templatesRes.items,
     fridgeItems: fridgeRes.items,
+    dailyTargets: mergedDailyTargets,
     deletedIds: mergedDeleted,
     lastModifiedAt: Math.max(localMod, remoteMod, Date.now())
   };

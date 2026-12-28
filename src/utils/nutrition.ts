@@ -1,5 +1,6 @@
 import {
   BodyProfile,
+  DailyTargetSnapshot,
   Macros,
   PlannedMealEntry,
   PrepFilter,
@@ -248,6 +249,28 @@ export function calcBatchPerDayMacros(
     protein: round2(protein),
     fat: round2(fat),
     carbs: round2(carbs)
+  };
+}
+
+export function getTargetsForDate(
+  dateIso: string,
+  settings: UserSettings,
+  dailyTargets?: Record<string, DailyTargetSnapshot>
+): Macros {
+  const snap = dailyTargets?.[dateIso];
+  if (snap && snap.kcal > 0) {
+    return {
+      kcal: snap.kcal,
+      protein: snap.protein,
+      fat: snap.fat,
+      carbs: snap.carbs
+    };
+  }
+  return {
+    kcal: settings.targetKcal,
+    protein: settings.targetProtein,
+    fat: settings.targetFat,
+    carbs: settings.targetCarbs
   };
 }
 

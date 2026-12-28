@@ -21,7 +21,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   shoppingBadgeCount
 }) => {
   return (
-    <nav className="fixed bottom-0 inset-x-0 z-30 bg-[#FAF9F5]/95 backdrop-blur-md border-t border-[#E6E2D6] nav-safe">
+    <nav className="pointer-events-auto bg-[#FAF9F5]/95 backdrop-blur-md border-t border-[#E6E2D6] nav-safe">
       <div className="max-w-md mx-auto grid grid-cols-4 px-2 pt-2 pb-2">
         {NAV_ITEMS.map(({ id, label, Icon }) => {
           const active = activeTab === id;

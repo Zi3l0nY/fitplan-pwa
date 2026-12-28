@@ -40,6 +40,7 @@ import { syncWithGithubGist } from './utils/githubSync';
 import { AiRecipeProposal, FridgeAiProposal } from './utils/recipeAssistant';
 import { Header, SyncUiStatus } from './components/Header';
 import { BottomNav } from './components/BottomNav';
+import { MacroSummaryBar } from './components/MacroSummaryBar';
 import { TodayView } from './components/TodayView';
 import { KitchenView } from './components/KitchenView';
 import { HistoryView } from './components/HistoryView';
@@ -563,10 +564,6 @@ export const App: React.FC = () => {
                 });
                 showToast('Dodano posiłek z wczoraj jako zjedzony.');
               }}
-              onSaveWeight={(date, weightKg, note) => {
-                handleSaveWeight(date, weightKg, note);
-                showToast(`Zapisano wagę: ${weightKg} kg`);
-              }}
               onOpenSettings={(section) => openSettings(section)}
             />
           )}
@@ -786,6 +783,7 @@ export const App: React.FC = () => {
             <HistoryView
               todayIso={todayIso}
               settings={db.settings}
+              dailyTargets={db.dailyTargets}
               entries={db.entries}
               recipesMap={recipesMap}
               productsMap={productsMap}
@@ -827,6 +825,7 @@ export const App: React.FC = () => {
             <ProgressView
               todayIso={todayIso}
               settings={db.settings}
+              dailyTargets={db.dailyTargets}
               weights={db.weights}
               entries={db.entries}
               recipesMap={recipesMap}
@@ -841,7 +840,7 @@ export const App: React.FC = () => {
 
       {/* Global floating toast with optional Undo */}
       {toast && (
-        <div className="fixed bottom-[82px] inset-x-0 z-40 px-4 pointer-events-none flex justify-center">
+        <div className="fixed bottom-[140px] inset-x-0 z-40 px-4 pointer-events-none flex justify-center">
           <div className="pointer-events-auto max-w-md w-full bg-[#124B38] text-white px-4 py-2.5 rounded-2xl shadow-xl border border-white/10 flex items-center justify-between gap-3 text-xs font-bold">
             <span className="leading-snug">{toast.message}</span>
             {toast.undoAction && (
@@ -861,11 +860,23 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      <BottomNav
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        shoppingBadgeCount={shoppingUncheckedCount}
-      />
+      {/* Persistent bottom dock: macro summary bar + navigation */}
+      <div className="fixed bottom-0 inset-x-0 z-30 pointer-events-none">
+        <MacroSummaryBar
+          dateIso={activeTab === 'today' ? selectedDate : todayIso}
+          todayIso={todayIso}
+          settings={db.settings}
+          dailyTargets={db.dailyTargets}
+          entries={db.entries}
+          recipesMap={recipesMap}
+          productsMap={productsMap}
+        />
+        <BottomNav
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          shoppingBadgeCount={shoppingUncheckedCount}
+        />
+      </div>
 
       {/* Recipe / Meal Entry Detail Modal */}
       {detailState && (
