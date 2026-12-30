@@ -17,6 +17,7 @@ import {
   round2
 } from '../utils/nutrition';
 import { FoodAvatar } from './FoodAvatar';
+import { NumericInput } from './NumericInput';
 
 interface RecipeEditorModalProps {
   initialRecipe?: Recipe | null;
@@ -406,16 +407,15 @@ export const RecipeEditorModal: React.FC<RecipeEditorModalProps> = ({
                           <span className="font-semibold text-[#1D2721] truncate flex-1">
                             {p?.name ?? ing.productId}
                           </span>
-                          <input
-                            type="number"
+                          <NumericInput
                             min={1}
                             value={ing.grams}
-                            onChange={(e) => {
-                              const val = Number(e.target.value) || 0;
+                            onChange={(val) => {
                               setIngredients((prev) =>
                                 prev.map((item, i) => (i === idx ? { ...item, grams: val } : item))
                               );
                             }}
+                            aria-label={`Gramatura ${p?.name ?? ing.productId}`}
                             className="w-16 bg-[#F6F4EE] border border-[#DDD8CC] rounded-lg px-2 py-1 text-right font-bold"
                           />
                           <span className="text-[#6B746E]">g</span>

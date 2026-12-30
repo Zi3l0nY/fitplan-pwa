@@ -1,10 +1,12 @@
 import {
   FridgeItem,
   Macros,
+  PantryItem,
   PlannedMealEntry,
   Product,
   Recipe,
   RecipeIngredient,
+  ShopCategory,
   ShoppingTemplate
 } from '../types';
 import {
@@ -466,6 +468,224 @@ export function matchRecipesToFridge(
           product: prod,
           neededGrams: ing.grams,
           haveGrams: round2(haveGrams)
+        });
+      }
+    }
+
+    if (matchedCore === 0) continue;
+
+    const totalCore = listToCheck.length;
+    const coveragePct = Math.round((matchedCore / totalCore) * 100);
+    const canCookNow = missingProducts.length === 0;
+
+    matches.push({
+      recipe,
+      matchedCore,
+      totalCore,
+      coveragePct,
+      canCookNow,
+      missingProducts
+    });
+  }
+
+  return matches.sort((a, b) => {
+    if (a.canCookNow !== b.canCookNow) return a.canCookNow ? -1 : 1;
+    if (b.coveragePct !== a.coveragePct) return b.coveragePct - a.coveragePct;
+    if (a.missingProducts.length !== b.missingProducts.length) {
+      return a.missingProducts.length - b.missingProducts.length;
+    }
+    return b.matchedCore - a.matchedCore;
+  });
+}
+
+export const PANTRY_CATEGORY_ORDER: ShopCategory[] = [
+  'produce',
+  'dairy',
+  'meat',
+  'grains',
+  'fats_spices',
+  'sweets_snacks',
+  'other'
+];
+
+function normalizePolish(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ł/g, 'l')
+    .trim();
+}
+
+const CATEGORY_KEYWORDS: Array<{ category: ShopCategory; keywords: string[] }> = [
+  {
+    category: 'sweets_snacks',
+    keywords: [
+      'czekolad', 'baton', 'wafel', 'ciastk', 'chips', 'orzech', 'migdal', 'nerkowc',
+      'pistacj', 'slonecznik', 'pestk', 'budyn', 'pudding', 'lody', 'zelk', 'cukierk',
+      'krakers', 'paluszk', 'popcorn', 'przekask', 'deser', 'twix', 'snickers', 'kinder',
+      'mars', 'bounty', 'knoppers', 'nutell', 'krem czekoladow', 'protein bar', 'batonik',
+      'drozdzo', 'paczek', 'czekotubk', 'sezamk', 'chałw', 'chalw', 'biszkopt'
+    ]
+  },
+  {
+    category: 'fats_spices',
+    keywords: [
+      'olej', 'oliw', 'ketchup', 'keczup', 'musztard', 'majonez', 'sos', 'ocet',
+      'przypraw', 'sol ', 'pieprz', 'curry', 'oregano', 'bazyli', 'tymianek', 'miod',
+      'syrop', 'maslo orzech', 'tahini', 'pesto', 'passat', 'koncentrat', 'przecier',
+      'bulion', 'kostk', 'smalec', 'margaryn', 'sriracha', 'tabasco', 'chrzan',
+      'cwikl', 'cynamon', 'kakao', 'slodzik', 'erytrytol', 'ksylitol', 'cukier',
+      'proszek do pieczen', 'drozdze', 'soda'
+    ]
+  },
+  {
+    category: 'meat',
+    keywords: [
+      'kurczak', 'indyk', 'piers', 'udko', 'szynk', 'poledwic', 'schab', 'karkowk',
+      'wolowin', 'wieprzow', 'mielon', 'kielbas', 'parowk', 'kabanos', 'boczek',
+      'bekon', 'salami', 'losos', 'tunczyk', 'dorsz', 'makrel', 'sledz', 'krewetk',
+      'ryb', 'filet', 'wedlin', 'pasztet', 'tofu', 'tempeh', 'kacz', 'cielen',
+      'pstrag', 'mintaj', 'morszczuk', 'paluszki ryb', 'nuggets', 'kotlet', 'burger',
+      'wolow', 'drób', 'drob', 'golonk', 'zeberk', 'stek'
+    ]
+  },
+  {
+    category: 'dairy',
+    keywords: [
+      'mlek', 'skyr', 'jogurt', 'twarog', 'twaroz', 'ser ', 'serek', 'sery', 'mozzarell',
+      'feta', 'parmezan', 'cheddar', 'smietan', 'kefir', 'maslank', 'jajk', 'jajo',
+      'jaja', 'maslo', 'ricott', 'halloumi', 'goud', 'camembert', 'almette', 'bieluch',
+      'grani', 'wiejski', 'topion', 'zolty', 'plesniow', 'mascarpon', 'kvarg', 'serwatk',
+      'bialko wpc', 'odzywk', 'whey', 'napoj owsian', 'napoj sojow', 'napoj migdal'
+    ]
+  },
+  {
+    category: 'produce',
+    keywords: [
+      'pomidor', 'ogorek', 'ogork', 'papryk', 'cebul', 'czosnek', 'salat', 'szpinak',
+      'rukol', 'brokul', 'kalafior', 'marchew', 'ziemniak', 'batat', 'cukini',
+      'baklazan', 'pieczark', 'grzyb', 'kapust', 'por ', 'seler', 'burak', 'rzodkiew',
+      'szczypior', 'koperek', 'pietruszk', 'awokado', 'banan', 'jablk', 'gruszk',
+      'pomarancz', 'mandarynk', 'cytryn', 'limonk', 'truskawk', 'malin', 'borowk',
+      'jagod', 'winogron', 'kiwi', 'mango', 'ananas', 'arbuz', 'melon', 'brzoskwini',
+      'nektarynk', 'sliwk', 'wisni', 'czeresni', 'warzyw', 'owoc', 'mrozonk',
+      'kukurydz', 'groszek', 'fasol', 'ciecierzyc', 'soczewic', 'dyni', 'szparag',
+      'kalarep', 'roszponk', 'jarmuz', 'oliwk', 'kapar', 'kiszony', 'kiszon'
+    ]
+  },
+  {
+    category: 'grains',
+    keywords: [
+      'chleb', 'bulk', 'bagietk', 'tost', 'tortill', 'wrap', 'pita', 'ryz', 'makaron',
+      'kasz', 'platk', 'owsian', 'musli', 'granol', 'maka', 'kuskus', 'komos', 'quinoa',
+      'peczak', 'gryczan', 'jaglan', 'wafel ryz', 'wafle ryz', 'pieczyw', 'kajzerk',
+      'grahamk', 'wek', 'ciasto', 'pizza', 'spaghetti', 'penne', 'tagliatelle', 'gnocchi',
+      'kopytk', 'pierog', 'kluski', 'nalesnik', 'pankejk', 'bulka tarta', 'otręb', 'otreb',
+      'chia', 'siemie', 'bagiel', 'brioszk', 'rogal', 'grzank', 'suchar'
+    ]
+  }
+];
+
+/**
+ * Instant offline Polish auto-classifier for pantry/shopping items.
+ * Checks catalog products first, then falls back to normalized keyword matching.
+ */
+export function classifyPantryItemCategory(
+  rawName: string,
+  products?: Product[]
+): { category: ShopCategory; matchedProductId?: string } {
+  const norm = normalizePolish(rawName);
+  if (!norm) return { category: 'other' };
+
+  if (products && products.length > 0) {
+    const exact = products.find((p) => normalizePolish(p.name) === norm);
+    if (exact) return { category: exact.category, matchedProductId: exact.id };
+
+    if (norm.length >= 3) {
+      const partial = products.find((p) => {
+        const pn = normalizePolish(p.name);
+        return pn.includes(norm) || (pn.length >= 4 && norm.includes(pn));
+      });
+      if (partial) return { category: partial.category, matchedProductId: partial.id };
+    }
+  }
+
+  const padded = ` ${norm} `;
+  for (const group of CATEGORY_KEYWORDS) {
+    for (const kw of group.keywords) {
+      if (kw.endsWith(' ')) {
+        if (padded.includes(` ${kw}`) || norm === kw.trim()) {
+          return { category: group.category };
+        }
+      } else if (norm.includes(kw)) {
+        return { category: group.category };
+      }
+    }
+  }
+
+  return { category: 'other' };
+}
+
+/**
+ * Matches catalog recipes against 🟢 in-stock pantry items (offline, no gram tracking).
+ */
+export function matchRecipesToPantry(
+  recipes: Recipe[],
+  pantryItems: PantryItem[],
+  productsMap: Map<string, Product>
+): FridgeRecipeMatch[] {
+  const inStock = pantryItems.filter((item) => item.inStock);
+  if (inStock.length === 0) return [];
+
+  const inStockProductIds = new Set(
+    inStock.map((i) => i.productId).filter((id): id is string => Boolean(id))
+  );
+  const inStockNormNames = inStock
+    .map((i) => normalizePolish(i.name))
+    .filter((n) => n.length >= 3);
+
+  const hasProductInPantry = (product: Product): boolean => {
+    if (inStockProductIds.has(product.id)) return true;
+    const prodNorm = normalizePolish(product.name);
+    for (const pantryName of inStockNormNames) {
+      if (prodNorm.includes(pantryName) || pantryName.includes(prodNorm)) {
+        return true;
+      }
+      // Match first meaningful stem (e.g. "jajka" vs "jaja kurze", "kurczak" vs "piers z kurczaka")
+      const tokens = pantryName.split(/\s+/).filter((t) => t.length >= 4);
+      if (tokens.some((t) => prodNorm.includes(t.slice(0, Math.max(4, t.length - 1))))) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const matches: FridgeRecipeMatch[] = [];
+
+  for (const recipe of recipes) {
+    if (recipe.isSurprise) continue;
+    if (!recipe.ingredients || recipe.ingredients.length === 0) continue;
+
+    const coreIngredients = recipe.ingredients.filter((ing) => {
+      const p = productsMap.get(ing.productId);
+      return p && p.category !== 'fats_spices';
+    });
+    const listToCheck = coreIngredients.length > 0 ? coreIngredients : recipe.ingredients;
+
+    let matchedCore = 0;
+    const missingProducts: Array<{ product: Product; neededGrams: number; haveGrams: number }> = [];
+
+    for (const ing of listToCheck) {
+      const prod = productsMap.get(ing.productId);
+      if (!prod) continue;
+      if (hasProductInPantry(prod)) {
+        matchedCore++;
+      } else {
+        missingProducts.push({
+          product: prod,
+          neededGrams: ing.grams,
+          haveGrams: 0
         });
       }
     }

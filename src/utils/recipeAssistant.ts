@@ -2,6 +2,7 @@ import {
   AiMealBreakdownItem,
   FridgeItem,
   Macros,
+  PantryItem,
   Product,
   Recipe,
   RecipeGroup,
@@ -377,6 +378,185 @@ const VALID_SHOP_CATS = new Set<ShopCategory>([
   'other'
 ]);
 
+const TRANSIENT_GEMINI_STATUSES = new Set([429, 500, 502, 503, 504]);
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function buildGeminiCandidateModels(configuredModel: string, preferFast: boolean): string[] {
+  const configured = configuredModel.trim() || 'gemini-pro-latest';
+  const list = preferFast
+    ? [
+        'gemini-flash-lite-latest',
+        'gemini-2.5-flash-lite',
+        configured,
+        'gemini-2.5-flash',
+        'gemini-flash-latest',
+        'gemini-2.0-flash-lite',
+        'gemini-2.0-flash'
+      ]
+    : [
+        configured,
+        'gemini-pro-latest',
+        'gemini-2.5-pro',
+        'gemini-2.5-flash',
+        'gemini-flash-latest',
+        'gemini-2.5-flash-lite',
+        'gemini-flash-lite-latest',
+        'gemini-2.0-flash'
+      ];
+  return Array.from(new Set(list.filter(Boolean)));
+}
+
+async function callGeminiGenerateContent(params: {
+  apiKey: string;
+  configuredModel: string;
+  preferFast?: boolean;
+  systemInstruction: string;
+  parts: Array<Record<string, unknown>>;
+  temperature: number;
+  maxOutputTokens?: number;
+  thinkingBudget?: number | null;
+  timeoutMs?: number;
+}): Promise<Response> {
+  const {
+    apiKey,
+    configuredModel,
+    preferFast = false,
+    systemInstruction,
+    parts,
+    temperature,
+    maxOutputTokens,
+    thinkingBudget = null,
+    timeoutMs = 18000
+  } = params;
+
+  const cleanKey = apiKey.trim();
+  const candidates = buildGeminiCandidateModels(configuredModel, preferFast);
+
+  const attemptSingleModel = async (
+    modelName: string,
+    budget: number | null,
+    reqTimeoutMs: number
+  ): Promise<Response> => {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      modelName
+    )}:generateContent`;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), reqTimeoutMs);
+    const generationConfig: Record<string, unknown> = {
+      temperature,
+      responseMimeType: 'application/json'
+    };
+    if (maxOutputTokens !== undefined) {
+      generationConfig.maxOutputTokens = maxOutputTokens;
+    }
+    if (budget !== null) {
+      generationConfig.thinkingConfig = { thinkingBudget: budget };
+    }
+    try {
+      return await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': cleanKey
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts }],
+          generationConfig
+        })
+      });
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
+
+  let lastRes: Response | null = null;
+  let lastError: string | null = null;
+  const retryableModels: string[] = [];
+
+  for (let idx = 0; idx < candidates.length; idx++) {
+    const candidate = candidates[idx];
+    try {
+      let attempt = await attemptSingleModel(candidate, thinkingBudget, timeoutMs);
+      // Fallback if a specific model version does not support thinkingConfig
+      if (attempt.status === 400 && thinkingBudget !== null) {
+        attempt = await attemptSingleModel(candidate, null, timeoutMs);
+      }
+      if (attempt.ok) {
+        return attempt;
+      }
+      // Invalid API key / forbidden — stop immediately
+      if (attempt.status === 401 || attempt.status === 403) {
+        return attempt;
+      }
+      lastRes = attempt;
+      if (TRANSIENT_GEMINI_STATUSES.has(attempt.status)) {
+        retryableModels.push(candidate);
+        if (idx < candidates.length - 1) {
+          await sleepMs(350);
+        }
+      }
+    } catch (err) {
+      retryableModels.push(candidate);
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        lastError = `Model ${candidate} nie odpowiedział w czasie (timeout).`;
+      } else {
+        lastError = 'Brak połączenia z Gemini API.';
+      }
+    }
+  }
+
+  // Second quick pass after a short backoff if all live models had transient 503/5xx/429/timeouts
+  if (retryableModels.length > 0 && (!lastRes || TRANSIENT_GEMINI_STATUSES.has(lastRes.status))) {
+    await sleepMs(1600);
+    for (const candidate of retryableModels.slice(0, 2)) {
+      try {
+        let attempt = await attemptSingleModel(candidate, thinkingBudget, timeoutMs);
+        if (attempt.status === 400 && thinkingBudget !== null) {
+          attempt = await attemptSingleModel(candidate, null, timeoutMs);
+        }
+        if (attempt.ok || attempt.status === 401 || attempt.status === 403) {
+          return attempt;
+        }
+        lastRes = attempt;
+      } catch {
+        // keep lastRes / lastError
+      }
+    }
+  }
+
+  if (!lastRes) {
+    throw new Error(lastError || 'Nie udało się połączyć z Gemini API. Spróbuj ponownie.');
+  }
+  return lastRes;
+}
+
+async function throwGeminiHttpError(res: Response): Promise<never> {
+  let apiMsg = '';
+  try {
+    const errJson = await res.json();
+    apiMsg = errJson?.error?.message ? ` (${String(errJson.error.message).slice(0, 120)})` : '';
+  } catch {
+    // ignore
+  }
+  if (res.status === 400 || res.status === 401 || res.status === 403) {
+    throw new Error(`Nieprawidłowy klucz Gemini API lub brak dostępu.${apiMsg}`);
+  }
+  if (res.status === 429) {
+    throw new Error(`Przekroczono chwilowy limit zapytań Gemini (429). Spróbuj za chwilę.${apiMsg}`);
+  }
+  if (res.status === 503) {
+    throw new Error(
+      'Serwery Google Gemini są chwilowo przeciążone (HTTP 503). Apka sprawdziła kilka modeli zapasowych — spróbuj ponownie za kilkanaście sekund.'
+    );
+  }
+  throw new Error(`Błąd Gemini API (HTTP ${res.status})${apiMsg}`);
+}
+
 interface GeminiRawResponse {
   summary?: string;
   changes?: string[];
@@ -502,41 +682,18 @@ Wymagany schemat JSON:
     products: compactProducts
   };
 
-  const callModel = async (modelId: string) => {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      modelId
-    )}:generateContent`;
-    return await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': cleanKey
-      },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents: [{ role: 'user', parts: [{ text: JSON.stringify(userPayload) }] }],
-        generationConfig: {
-          temperature: 0.35,
-          responseMimeType: 'application/json'
-        }
-      })
-    });
-  };
-
-  const primaryModel = model.trim() || 'gemini-flash-latest';
-  let res = await callModel(primaryModel);
-  if (res.status === 404 && primaryModel !== 'gemini-flash-latest') {
-    res = await callModel('gemini-flash-latest');
-  }
+  const res = await callGeminiGenerateContent({
+    apiKey: cleanKey,
+    configuredModel: model,
+    preferFast: false,
+    systemInstruction,
+    parts: [{ text: JSON.stringify(userPayload) }],
+    temperature: 0.35,
+    timeoutMs: 35000
+  });
 
   if (!res.ok) {
-    if (res.status === 400 || res.status === 403) {
-      throw new Error('Nieprawidłowy klucz Gemini API lub brak dostępu do modelu. Sprawdź Ustawienia.');
-    }
-    if (res.status === 429) {
-      throw new Error('Przekroczono chwilowy limit zapytań Gemini (429). Spróbuj za chwilę.');
-    }
-    throw new Error(`Błąd Gemini API (HTTP ${res.status}).`);
+    await throwGeminiHttpError(res);
   }
 
   const data = await res.json();
@@ -805,89 +962,20 @@ Schemat JSON:
     spizarniaOpcjonalna: pantryCatalog
   };
 
-  const callModel = async (modelName: string, disableThinking: boolean, timeoutMs: number) => {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      modelName
-    )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
-    const generationConfig: Record<string, unknown> = {
-      temperature: avoidList.length > 0 ? 0.72 : 0.48,
-      maxOutputTokens: 700,
-      responseMimeType: 'application/json'
-    };
-    if (disableThinking) {
-      generationConfig.thinkingConfig = { thinkingBudget: 0 };
-    }
-    try {
-      return await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents: [{ role: 'user', parts: [{ text: JSON.stringify(userPayload) }] }],
-          generationConfig
-        })
-      });
-    } finally {
-      window.clearTimeout(timer);
-    }
-  };
-
-  // Prefer fast flash-lite first for snappy interactive fridge recipes, then fall back to user's model
-  const configured = model.trim() || 'gemini-flash-latest';
-  const candidateModels = Array.from(
-    new Set(['gemini-flash-lite-latest', configured, 'gemini-flash-latest'])
-  );
-
-  let res: Response | null = null;
-  let lastError: string | null = null;
-
-  for (const candidate of candidateModels) {
-    try {
-      let attempt = await callModel(candidate, true, 12000);
-      if (attempt.status === 400) {
-        attempt = await callModel(candidate, false, 15000);
-      }
-      if (attempt.ok) {
-        res = attempt;
-        break;
-      }
-      if (attempt.status === 403) {
-        res = attempt;
-        break;
-      }
-      // Try next candidate on 404 / 429 / 5xx
-      res = attempt;
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        lastError = `Model ${candidate} nie odpowiedział w czasie (timeout).`;
-      } else {
-        lastError = 'Brak połączenia z Gemini API.';
-      }
-    }
-  }
-
-  if (!res) {
-    throw new Error(lastError || 'Nie udało się połączyć z Gemini API. Spróbuj ponownie.');
-  }
+  const res = await callGeminiGenerateContent({
+    apiKey: cleanKey,
+    configuredModel: model,
+    preferFast: true,
+    systemInstruction,
+    parts: [{ text: JSON.stringify(userPayload) }],
+    temperature: avoidList.length > 0 ? 0.72 : 0.48,
+    maxOutputTokens: 700,
+    thinkingBudget: 0,
+    timeoutMs: 14000
+  });
 
   if (!res.ok) {
-    let apiMsg = '';
-    try {
-      const errJson = await res.json();
-      apiMsg = errJson?.error?.message ? ` (${String(errJson.error.message).slice(0, 120)})` : '';
-    } catch {
-      // ignore
-    }
-    if (res.status === 400 || res.status === 403) {
-      throw new Error(`Nieprawidłowy klucz Gemini API lub brak dostępu.${apiMsg}`);
-    }
-    if (res.status === 429) {
-      throw new Error(`Przekroczono limit zapytań Gemini (429). Spróbuj za chwilę.${apiMsg}`);
-    }
-    throw new Error(`Błąd Gemini API (HTTP ${res.status})${apiMsg}`);
+    await throwGeminiHttpError(res);
   }
 
   const data = await res.json();
@@ -966,6 +1054,195 @@ Schemat JSON:
   };
 }
 
+export interface PantryAiProposal {
+  name: string;
+  slotId: string;
+  prepMinutes: number;
+  summary: string;
+  breakdown: AiMealBreakdownItem[];
+  steps: string[];
+  notes?: string;
+  macros: Macros;
+}
+
+/**
+ * Generates a practical one-off Polish meal from the user's 🟢 in-stock pantry items
+ * (without requiring gram inventory tracking), fitting their remaining daily kcal & protein.
+ */
+export async function runGeminiPantryRecipe(params: {
+  pantryItems: PantryItem[];
+  slotId: string;
+  slotName: string;
+  targetMealKcal: number;
+  remainingDayKcal?: number;
+  remainingDayProtein?: number;
+  avoidNames?: string[];
+  userNote?: string;
+  apiKey: string;
+  model: string;
+}): Promise<PantryAiProposal> {
+  const {
+    pantryItems,
+    slotId,
+    slotName,
+    targetMealKcal,
+    remainingDayKcal,
+    remainingDayProtein,
+    avoidNames,
+    userNote,
+    apiKey,
+    model
+  } = params;
+
+  const cleanKey = apiKey.trim();
+  if (!cleanKey) {
+    throw new Error('Brak klucza Gemini API. Dodaj bezpłatny klucz w Ustawieniach (Asystent AI).');
+  }
+
+  const availableNames = pantryItems
+    .filter((p) => p.inStock && p.name.trim())
+    .map((p) => p.name.trim());
+
+  if (availableNames.length === 0) {
+    throw new Error('Brak dostępnych (zielonych) produktów na liście — zaznacz najpierw, co masz w domu.');
+  }
+
+  const safeTargetKcal = Math.max(150, Math.min(1100, Math.round(targetMealKcal)));
+  const proteinHint =
+    remainingDayProtein !== undefined && remainingDayProtein > 10
+      ? ` Użytkownikowi brakuje dziś jeszcze ok. ${Math.round(remainingDayProtein)} g białka — postaraj się dobrze domknąć białko.`
+      : '';
+  const strictCapNote =
+    remainingDayKcal !== undefined && remainingDayKcal <= safeTargetKcal + 80
+      ? `WAŻNE: użytkownikowi zostało dziś tylko ok. ${Math.max(150, Math.round(remainingDayKcal))} kcal — NIE przekraczaj tej kwoty (dostosuj mniejsze gramatury składników).${proteinHint}`
+      : `Celuj w około ${safeTargetKcal} kcal (posiłek: ${slotName}) i solidną porcję białka.${proteinHint}`;
+  const avoidList = (avoidNames ?? []).map((n) => n.trim()).filter(Boolean);
+  const avoidNote =
+    avoidList.length > 0
+      ? `\n6. NIE powtarzaj żadnego z poprzednich pomysłów ani bardzo podobnego dania: ${avoidList.join('; ')}. Zaproponuj inną technikę, formę albo zestawienie składników.`
+      : '';
+
+  const systemInstruction = `Jesteś praktycznym kucharzem-dietetykiem w polskiej aplikacji FitPlan.
+Twoim zadaniem jest ułożyć JEDNO proste, smaczne, realistyczne danie (pod air fryer, patelnię, mikrofalę lub na zimno) WYŁĄCZNIE z produktów z listy "mamWDomu" (plus ewentualnie podstawowe przyprawy, sól, pieprz, woda lub łyżeczka oleju).
+Zasady:
+1. Zwróć WYŁĄCZNIE poprawny JSON bez markdown.
+2. Bazuj wyłącznie na produktach z "mamWDomu" — nie wymyślaj głównych składników, których tam nie ma.
+3. Sam dobierz realistyczne gramatury (w gramach) oraz policz dokładne kcal i makro (białko, tłuszcze, węgle) każdego składnika jak dla polskich produktów (Biedronka/Lidl).
+4. ${strictCapNote}
+5. Kroki przygotowania: 3-5 krótkich, konkretnych kroków po polsku z gramaturami i czasem/temperaturą.${avoidNote}
+
+Schemat JSON:
+{
+  "name": "Krótka apetyczna nazwa dania po polsku",
+  "summary": "1 zdanie dlaczego to danie dobrze pasuje do celu na dziś",
+  "prepMinutes": 15,
+  "breakdown": [
+    { "name": "Pierś z kurczaka", "grams": 180, "kcal": 198, "protein": 41, "fat": 3, "carbs": 0 }
+  ],
+  "steps": ["Krok 1...", "Krok 2..."],
+  "notes": "Opcjonalna krótka wskazówka"
+}`;
+
+  const userPayload = {
+    posilek: slotName,
+    celKcalPosilku: safeTargetKcal,
+    pozostaloDzisKcal: remainingDayKcal !== undefined ? Math.round(remainingDayKcal) : undefined,
+    pozostaloDzisBialkoG:
+      remainingDayProtein !== undefined ? Math.round(remainingDayProtein) : undefined,
+    niePowtarzaj: avoidList.length > 0 ? avoidList : undefined,
+    uwagaUzytkownika: userNote?.trim() || 'Brak dodatkowych uwag — ma być szybko i smacznie.',
+    mamWDomu: availableNames
+  };
+
+  const res = await callGeminiGenerateContent({
+    apiKey: cleanKey,
+    configuredModel: model,
+    preferFast: true,
+    systemInstruction,
+    parts: [{ text: JSON.stringify(userPayload) }],
+    temperature: avoidList.length > 0 ? 0.72 : 0.48,
+    maxOutputTokens: 900,
+    thinkingBudget: 0,
+    timeoutMs: 14000
+  });
+
+  if (!res.ok) {
+    await throwGeminiHttpError(res);
+  }
+
+  const data = await res.json();
+  const rawText: string =
+    data?.candidates?.[0]?.content?.parts
+      ?.map((p: { text?: string }) => p.text ?? '')
+      .join('') ?? '';
+
+  if (!rawText.trim()) {
+    throw new Error('Gemini zwrócił pustą odpowiedź. Spróbuj ponownie.');
+  }
+
+  let parsed: {
+    name?: string;
+    summary?: string;
+    prepMinutes?: number;
+    breakdown?: Array<{
+      name?: string;
+      grams?: number;
+      kcal?: number;
+      protein?: number;
+      fat?: number;
+      carbs?: number;
+    }>;
+    steps?: string[];
+    notes?: string;
+  };
+  try {
+    const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+    parsed = JSON.parse(cleaned);
+  } catch {
+    throw new Error('Nie udało się odczytać odpowiedzi JSON z Gemini.');
+  }
+
+  const breakdown: AiMealBreakdownItem[] = [];
+  for (const it of parsed.breakdown ?? []) {
+    const name = String(it?.name ?? '').trim();
+    if (!name) continue;
+    breakdown.push({
+      name,
+      grams: Math.max(1, Math.round(Number(it?.grams) || 50)),
+      kcal: Math.max(0, Math.round(Number(it?.kcal) || 0)),
+      protein: Math.max(0, round2(Number(it?.protein) || 0)),
+      fat: Math.max(0, round2(Number(it?.fat) || 0)),
+      carbs: Math.max(0, round2(Number(it?.carbs) || 0))
+    });
+  }
+
+  if (breakdown.length === 0) {
+    throw new Error('AI nie dobrało żadnych składników z Twojej listy.');
+  }
+
+  const macros: Macros = {
+    kcal: Math.round(breakdown.reduce((s, i) => s + i.kcal, 0)),
+    protein: round2(breakdown.reduce((s, i) => s + i.protein, 0)),
+    fat: round2(breakdown.reduce((s, i) => s + i.fat, 0)),
+    carbs: round2(breakdown.reduce((s, i) => s + i.carbs, 0))
+  };
+
+  return {
+    name: parsed.name?.trim() || 'Danie ze spiżarni (AI)',
+    slotId,
+    prepMinutes: Math.max(1, Math.min(120, Math.round(Number(parsed.prepMinutes) || 15))),
+    summary:
+      parsed.summary?.trim() ||
+      'Szybkie danie ułożone z produktów, które masz obecnie w domu.',
+    breakdown,
+    steps: Array.isArray(parsed.steps)
+      ? parsed.steps.map((s) => String(s).trim()).filter(Boolean)
+      : [],
+    notes: parsed.notes?.trim() || undefined,
+    macros
+  };
+}
+
 /**
  * Quickly estimates kcal/macros per 100 g and shop category for a custom grocery product
  * typed by the user in the Fridge view (e.g. "frytki mrożone", "kabanosy", "pierogi z mięsem").
@@ -1005,56 +1282,19 @@ Zwróć WYŁĄCZNIE poprawny JSON:
 }
 Pola packGrams i packName są opcjonalne (pomiń, jeśli produkt kupuje się na wagę).`;
 
-  const callModel = async (modelName: string, disableThinking: boolean) => {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      modelName
-    )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 9000);
-    const generationConfig: Record<string, unknown> = {
+  try {
+    const res = await callGeminiGenerateContent({
+      apiKey: cleanKey,
+      configuredModel: model,
+      preferFast: true,
+      systemInstruction,
+      parts: [{ text: `Produkt: ${cleanName}` }],
       temperature: 0.15,
       maxOutputTokens: 250,
-      responseMimeType: 'application/json'
-    };
-    if (disableThinking) {
-      generationConfig.thinkingConfig = { thinkingBudget: 0 };
-    }
-    try {
-      return await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents: [{ role: 'user', parts: [{ text: `Produkt: ${cleanName}` }] }],
-          generationConfig
-        })
-      });
-    } finally {
-      window.clearTimeout(timer);
-    }
-  };
-
-  try {
-    const candidateModels = Array.from(
-      new Set(['gemini-flash-lite-latest', model.trim() || 'gemini-flash-latest'])
-    );
-    let res: Response | null = null;
-    for (const candidate of candidateModels) {
-      try {
-        let attempt = await callModel(candidate, true);
-        if (attempt.status === 400) {
-          attempt = await callModel(candidate, false);
-        }
-        if (attempt.ok) {
-          res = attempt;
-          break;
-        }
-      } catch {
-        // try next
-      }
-    }
-    if (!res || !res.ok) throw new Error('Gemini unavailable');
+      thinkingBudget: 0,
+      timeoutMs: 9000
+    });
+    if (!res.ok) throw new Error('Gemini unavailable');
     const data = await res.json();
     const rawText: string =
       data?.candidates?.[0]?.content?.parts
@@ -1281,90 +1521,22 @@ Schemat JSON:
 
   parts.push({ text: textBlocks.join('\n\n') });
 
-  const callModel = async (
-    modelName: string,
-    thinkingBudget: number | null,
-    timeoutMs: number
-  ) => {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      modelName
-    )}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
-    const generationConfig: Record<string, unknown> = {
-      temperature: 0,
-      maxOutputTokens: 2500,
-      responseMimeType: 'application/json'
-    };
-    if (thinkingBudget !== null) {
-      generationConfig.thinkingConfig = { thinkingBudget };
-    }
-    try {
-      return await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents: [{ role: 'user', parts }],
-          generationConfig
-        })
-      });
-    } finally {
-      window.clearTimeout(timer);
-    }
-  };
-
-  // For vision/nutrition accuracy prefer full flash first with reasoning enabled, then fallback
-  const configured = model.trim() || 'gemini-flash-latest';
-  const candidateModels = Array.from(
-    new Set([configured, 'gemini-flash-latest', 'gemini-flash-lite-latest'])
-  );
-
-  let res: Response | null = null;
-  let lastError: string | null = null;
-
-  for (const candidate of candidateModels) {
-    try {
-      // Allow brief reasoning (thinkingBudget: 1024) so Gemini accurately recalls Polish retail labels & checks math
-      let attempt = await callModel(candidate, 1024, 24000);
-      if (attempt.status === 400) {
-        // Fallback if a model variant doesn't accept thinkingConfig
-        attempt = await callModel(candidate, null, 24000);
-      }
-      if (attempt.ok || attempt.status === 403) {
-        res = attempt;
-        break;
-      }
-      res = attempt;
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        lastError = `Model ${candidate} nie odpowiedział w czasie (timeout).`;
-      } else {
-        lastError = 'Brak połączenia z Gemini API.';
-      }
-    }
-  }
-
-  if (!res) {
-    throw new Error(lastError || 'Nie udało się połączyć z Gemini API.');
-  }
+  // Allow brief reasoning (thinkingBudget: 1024) so Gemini accurately recalls Polish retail labels & checks math,
+  // preferring Gemini Pro first with automatic fallback across Flash / Flash-Lite models and retry on HTTP 503 overload spikes.
+  const res = await callGeminiGenerateContent({
+    apiKey: cleanKey,
+    configuredModel: model,
+    preferFast: false,
+    systemInstruction,
+    parts,
+    temperature: 0,
+    maxOutputTokens: 2500,
+    thinkingBudget: 1024,
+    timeoutMs: 35000
+  });
 
   if (!res.ok) {
-    let apiMsg = '';
-    try {
-      const errJson = await res.json();
-      apiMsg = errJson?.error?.message ? ` (${String(errJson.error.message).slice(0, 120)})` : '';
-    } catch {
-      // ignore
-    }
-    if (res.status === 400 || res.status === 403) {
-      throw new Error(`Nieprawidłowy klucz Gemini API lub brak dostępu.${apiMsg}`);
-    }
-    if (res.status === 429) {
-      throw new Error(`Przekroczono limit zapytań Gemini (429). Spróbuj za chwilę.${apiMsg}`);
-    }
-    throw new Error(`Błąd Gemini API (HTTP ${res.status})${apiMsg}`);
+    await throwGeminiHttpError(res);
   }
 
   const data = await res.json();

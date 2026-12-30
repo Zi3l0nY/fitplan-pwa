@@ -185,6 +185,17 @@ export interface FridgeItem {
   updatedAt?: number;
 }
 
+export interface PantryItem {
+  id: string;
+  name: string;
+  category: ShopCategory;
+  /** true = 🟢 mam w domu (dostępne dla AI), false = 🔴 brak / do kupienia */
+  inStock: boolean;
+  /** Optional link to catalog Product for offline recipe matching */
+  productId?: string;
+  updatedAt?: number;
+}
+
 export interface BodyProfile {
   sex: 'male' | 'female';
   age: number;
@@ -225,8 +236,10 @@ export interface AppDatabase {
   customShoppingItems: CustomShoppingItem[];
   /** Reusable 3-day shopping list templates with assigned zero-waste dishes */
   shoppingTemplates?: ShoppingTemplate[];
-  /** Live fridge inventory (added from shopping / manually, auto-deducted when meals are marked eaten) */
+  /** Live fridge inventory (legacy, kept for backwards compatibility) */
   fridgeItems?: FridgeItem[];
+  /** Unified pantry & shopping list (🟢 inStock = have at home, 🔴 !inStock = need to buy) */
+  pantryItems?: PantryItem[];
   /** Historical daily kcal & macro target snapshots keyed by YYYY-MM-DD so past days keep the target active on that day */
   dailyTargets?: Record<string, DailyTargetSnapshot>;
   /** Epoch ms of last local modification (for cross-device Gist sync) */

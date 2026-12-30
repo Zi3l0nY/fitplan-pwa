@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import { Clock, Search, X } from 'lucide-react';
 import { MealSlotConfig, PlannedMealEntry, Product, Recipe } from '../types';
 import {
   calcProductMacros,
@@ -9,6 +9,7 @@ import {
   makeId
 } from '../utils/nutrition';
 import { FoodAvatar } from './FoodAvatar';
+import { NumericInput } from './NumericInput';
 
 interface AddMealModalProps {
   initialDate: string;
@@ -19,6 +20,7 @@ interface AddMealModalProps {
   recipes: Recipe[];
   products: Product[];
   productsMap: Map<string, Product>;
+  entries: PlannedMealEntry[];
   onClose: () => void;
   onAddEntries: (entries: PlannedMealEntry[], replacedEntryId?: string) => void;
 }
@@ -32,6 +34,7 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
   recipes,
   products,
   productsMap,
+  entries,
   onClose,
   onAddEntries
 }) => {
@@ -99,6 +102,58 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
   const handleSlotChange = (nextSlot: string) => {
     setSlotId(nextSlot);
   };
+
+  const recentRecipes = useMemo(() => {
+    const recipesById = new Map(recipes.map((r) => [r.id, r]));
+    const stats = new Map<string, { recipe: Recipe; lastDate: string; count: number }>();
+    for (const e of entries) {
+      if (e.kind !== 'recipe' || !e.recipeId) continue;
+      const r = recipesById.get(e.recipeId);
+      if (!r) continue;
+      const prev = stats.get(r.id);
+      if (!prev) {
+        stats.set(r.id, { recipe: r, lastDate: e.date, count: 1 });
+      } else {
+        stats.set(r.id, {
+          recipe: r,
+          lastDate: e.date > prev.lastDate ? e.date : prev.lastDate,
+          count: prev.count + 1
+        });
+      }
+    }
+    return Array.from(stats.values())
+      .sort((a, b) => b.lastDate.localeCompare(a.lastDate) || b.count - a.count)
+      .slice(0, 5)
+      .map((s) => s.recipe);
+  }, [entries, recipes]);
+
+  const recentProducts = useMemo(() => {
+    const stats = new Map<
+      string,
+      { product: Product; lastGrams: number; lastDate: string; count: number }
+    >();
+    for (const e of entries) {
+      if (e.kind !== 'product' || !e.productId) continue;
+      const p = productsMap.get(e.productId);
+      if (!p) continue;
+      const g = e.grams ?? p.defaultUnitGrams ?? p.packGrams ?? 100;
+      const prev = stats.get(p.id);
+      if (!prev) {
+        stats.set(p.id, { product: p, lastGrams: g, lastDate: e.date, count: 1 });
+      } else {
+        const isNewer = e.date >= prev.lastDate;
+        stats.set(p.id, {
+          product: p,
+          lastGrams: isNewer ? g : prev.lastGrams,
+          lastDate: isNewer ? e.date : prev.lastDate,
+          count: prev.count + 1
+        });
+      }
+    }
+    return Array.from(stats.values())
+      .sort((a, b) => b.lastDate.localeCompare(a.lastDate) || b.count - a.count)
+      .slice(0, 6);
+  }, [entries, productsMap]);
 
   const filteredRecipes = useMemo(() => {
     if (preselectedRecipe) return [preselectedRecipe];
@@ -339,6 +394,26 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
                 </div>
               )}
 
+              {!preselectedRecipe && !query.trim() && recentRecipes.length > 0 && (
+                <div className="bg-white rounded-2xl p-2.5 border border-[#EAE6DC] space-y-1.5">
+                  <div className="text-[11px] font-extrabold text-[#5C6660] flex items-center gap-1 px-0.5">
+                    <Clock className="w-3 h-3 text-[#175941]" /> Ostatnio jedzone (1 klik)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {recentRecipes.map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => handlePickRecipe(r)}
+                        className="px-2.5 py-1 rounded-xl bg-[#EEF5EE] hover:bg-[#E1EFE2] text-[#124B38] text-[11px] font-bold truncate max-w-full active:scale-95 transition"
+                      >
+                        + {r.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-2 max-h-[44vh] overflow-y-auto pr-0.5">
                 {filteredRecipes.length === 0 ? (
                   <div className="text-center py-6 text-xs text-[#6B746E]">
@@ -390,6 +465,36 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
                   className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl pl-9 pr-3 py-2 text-xs font-medium"
                 />
               </div>
+
+              {!query.trim() && recentProducts.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-extrabold text-[#5C6660] flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-[#175941]" /> Ostatnio jedzone
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {recentProducts.map(({ product, lastGrams }) => {
+                      const isSelected = effectiveSelectedProduct?.id === product.id;
+                      return (
+                        <button
+                          key={product.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedProductId(product.id);
+                            setProductGrams(lastGrams);
+                          }}
+                          className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition active:scale-95 ${
+                            isSelected
+                              ? 'bg-[#124B38] text-white'
+                              : 'bg-[#EEF5EE] text-[#124B38] hover:bg-[#E1EFE2]'
+                          }`}
+                        >
+                          {product.name} ({lastGrams} g)
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className="max-h-40 overflow-y-auto space-y-1 pr-0.5">
                 {filteredProducts.length === 0 ? (
@@ -459,11 +564,11 @@ export const AddMealModal: React.FC<AddMealModalProps> = ({
                     );
                   })()}
                 </div>
-                <input
-                  type="number"
+                <NumericInput
                   min={1}
                   value={productGrams}
-                  onChange={(e) => setProductGrams(Number(e.target.value))}
+                  onChange={(next) => setProductGrams(next)}
+                  aria-label="Gramatura produktu"
                   className="w-full bg-[#F6F4EE] border border-[#DDD8CC] rounded-xl px-3 py-2 text-sm font-bold"
                 />
               </div>

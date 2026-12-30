@@ -3,8 +3,7 @@ import {
   Calendar,
   ChevronDown,
   Plus,
-  Search,
-  Sparkles
+  Search
 } from 'lucide-react';
 import {
   DailyTargetSnapshot,
@@ -304,16 +303,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold text-[#6E7771]">
                                 <span>{slotName}</span>
-                                {hasAi && (
-                                  <span className="px-1.5 py-0.5 rounded bg-[#E5F4D8] text-[#1A5632] text-[9.5px] font-extrabold inline-flex items-center gap-0.5">
-                                    <Sparkles className="w-2.5 h-2.5" />
-                                    {entry.aiSource === 'label'
-                                      ? 'AI etykieta'
-                                      : entry.aiSource === 'photo'
-                                        ? 'AI zdjęcie'
-                                        : 'AI opis'}
-                                  </span>
-                                )}
                               </div>
                               <div className="text-[13.5px] font-extrabold text-[#16231B] leading-snug mt-0.5">
                                 {title}

@@ -1,13 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Copy,
   MoreHorizontal,
   Plus,
   RefreshCw,
+  RotateCcw,
   ScanBarcode,
   Sparkles,
   Trash2
@@ -48,6 +50,8 @@ interface TodayViewProps {
   onSwapEntry: (entry: PlannedMealEntry) => void;
   onDeleteEntry: (entryId: string) => void;
   onRepeatFromYesterday: (slotId: string) => void;
+  onRepeatWholePreviousDay: () => void;
+  onCopyEntryToDate: (entry: PlannedMealEntry, targetDate: string) => void;
   onOpenSettings: (initialSection?: string) => void;
 }
 
@@ -68,10 +72,104 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onSwapEntry,
   onDeleteEntry,
   onRepeatFromYesterday,
+  onRepeatWholePreviousDay,
+  onCopyEntryToDate,
   onOpenSettings
 }) => {
   const [menuEntryId, setMenuEntryId] = useState<string | null>(null);
   const [expandedAiEntryId, setExpandedAiEntryId] = useState<string | null>(null);
+  const [dragOffset, setDragOffset] = useState(0);
+  const [slideDir, setSlideDir] = useState<'prev' | 'next' | null>(null);
+  const swipeRef = useRef<{
+    startX: number;
+    startY: number;
+    startTime: number;
+    direction: 'none' | 'horizontal' | 'vertical';
+    lastDx: number;
+  } | null>(null);
+
+  const changeDay = (delta: -1 | 1) => {
+    setMenuEntryId(null);
+    setExpandedAiEntryId(null);
+    setSlideDir(delta < 0 ? 'prev' : 'next');
+    onChangeDate(addDaysISO(selectedDate, delta));
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1 || menuEntryId !== null) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select')) return;
+
+    const touch = e.touches[0];
+    const edgeMargin = 20;
+    if (touch.clientX < edgeMargin || touch.clientX > window.innerWidth - edgeMargin) {
+      return;
+    }
+
+    swipeRef.current = {
+      startX: touch.clientX,
+      startY: touch.clientY,
+      startTime: Date.now(),
+      direction: 'none',
+      lastDx: 0
+    };
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const state = swipeRef.current;
+    if (!state || e.touches.length !== 1) return;
+
+    const touch = e.touches[0];
+    const dx = touch.clientX - state.startX;
+    const dy = touch.clientY - state.startY;
+    state.lastDx = dx;
+
+    if (state.direction === 'none') {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      if (Math.abs(dx) > Math.abs(dy) * 1.2) {
+        state.direction = 'horizontal';
+      } else {
+        state.direction = 'vertical';
+        return;
+      }
+    }
+
+    if (state.direction === 'horizontal') {
+      const damped = Math.max(-68, Math.min(68, dx * 0.42));
+      setDragOffset(damped);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    const state = swipeRef.current;
+    swipeRef.current = null;
+    if (!state) return;
+
+    if (state.direction === 'horizontal') {
+      const dx = state.lastDx;
+      const elapsed = Math.max(1, Date.now() - state.startTime);
+      const velocity = Math.abs(dx) / elapsed;
+      const shouldSwitch =
+        Math.abs(dx) >= 56 || (Math.abs(dx) >= 32 && velocity >= 0.35);
+
+      setDragOffset(0);
+      if (shouldSwitch) {
+        changeDay(dx > 0 ? -1 : 1);
+      }
+      return;
+    }
+
+    if (dragOffset !== 0) {
+      setDragOffset(0);
+    }
+  };
+
+  const handleTouchCancel = () => {
+    swipeRef.current = null;
+    if (dragOffset !== 0) {
+      setDragOffset(0);
+    }
+  };
 
   const activeSlots = useMemo(() => {
     const enabled = settings.mealSlots.filter((s) => s.enabled);
@@ -95,6 +193,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
   }, [entries, selectedDate]);
 
   const yesterdayIso = useMemo(() => addDaysISO(selectedDate, -1), [selectedDate]);
+  const nextDayIso = useMemo(() => addDaysISO(selectedDate, 1), [selectedDate]);
+  const tomorrowIso = useMemo(() => addDaysISO(todayIso, 1), [todayIso]);
+  const yesterdayEntriesCount = useMemo(
+    () => entries.filter((e) => e.date === yesterdayIso).length,
+    [entries, yesterdayIso]
+  );
   const yesterdayBySlot = useMemo(() => {
     const map = new Map<string, PlannedMealEntry[]>();
     for (const e of entries) {
@@ -202,16 +306,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
         >
           <div className="flex flex-wrap items-center gap-1.5 text-[12px] font-medium text-[#6E7771]">
             <span>{slotName}</span>
-            {hasAiBreakdown && (
-              <span className="px-1.5 py-0.5 rounded-md bg-[#E5F4D8] text-[#1A5632] text-[10px] font-extrabold inline-flex items-center gap-0.5">
-                <Sparkles className="w-2.5 h-2.5" />
-                {entry.aiSource === 'label'
-                  ? 'AI etykieta'
-                  : entry.aiSource === 'photo'
-                    ? 'AI zdjęcie'
-                    : 'AI opis'}
-              </span>
-            )}
             {entry.servings !== 1 && (
               <span className="text-[#175941] font-bold">
                 ({formatPlNumber(entry.servings)}x)
@@ -324,6 +418,29 @@ export const TodayView: React.FC<TodayViewProps> = ({
               >
                 <RefreshCw className="w-3.5 h-3.5 text-[#175941]" /> Zamień posiłek
               </button>
+              {selectedDate !== todayIso && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuEntryId(null);
+                    onCopyEntryToDate(entry, todayIso);
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs font-bold text-[#1D2721] hover:bg-[#F6F4EE] flex items-center gap-2"
+                >
+                  <Copy className="w-3.5 h-3.5 text-[#175941]" /> Skopiuj na dziś
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuEntryId(null);
+                  onCopyEntryToDate(entry, nextDayIso);
+                }}
+                className="w-full px-3.5 py-2 text-left text-xs font-bold text-[#1D2721] hover:bg-[#F6F4EE] flex items-center gap-2"
+              >
+                <Copy className="w-3.5 h-3.5 text-[#175941]" />{' '}
+                {nextDayIso === tomorrowIso ? 'Skopiuj na jutro' : 'Skopiuj na kolejny dzień'}
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -342,22 +459,69 @@ export const TodayView: React.FC<TodayViewProps> = ({
   };
 
   return (
-    <div className="px-4 pb-6 space-y-4">
+    <div
+      className="px-4 pb-6 min-h-[calc(100dvh-11rem)] overflow-x-hidden touch-pan-y"
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
+    >
+      <div
+        key={selectedDate}
+        onAnimationEnd={() => setSlideDir(null)}
+        style={
+          dragOffset !== 0
+            ? { transform: `translateX(${dragOffset}px)` }
+            : undefined
+        }
+        className={`space-y-4 ${
+          dragOffset === 0 ? 'transition-transform duration-150 ease-out' : ''
+        } ${
+          slideDir === 'prev'
+            ? 'animate-day-prev'
+            : slideDir === 'next'
+              ? 'animate-day-next'
+              : ''
+        }`}
+      >
       {/* Date header row */}
       <div className="flex items-center justify-between gap-2 pt-1">
-        <button
-          type="button"
-          onClick={() => onChangeDate(todayIso)}
-          title="Wróć do dzisiaj"
-          className="text-[28px] font-extrabold tracking-tight text-[#16231B] leading-none text-left"
-        >
-          {dayTitle}
-        </button>
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => {
+              if (selectedDate !== todayIso) {
+                setMenuEntryId(null);
+                setExpandedAiEntryId(null);
+                setSlideDir(selectedDate > todayIso ? 'prev' : 'next');
+                onChangeDate(todayIso);
+              }
+            }}
+            title="Wróć do dzisiaj"
+            className="text-[28px] font-extrabold tracking-tight text-[#16231B] leading-none text-left truncate"
+          >
+            {dayTitle}
+          </button>
+          {selectedDate !== todayIso && (
+            <button
+              type="button"
+              onClick={() => {
+                setMenuEntryId(null);
+                setExpandedAiEntryId(null);
+                setSlideDir(selectedDate > todayIso ? 'prev' : 'next');
+                onChangeDate(todayIso);
+              }}
+              className="shrink-0 px-2.5 py-1 rounded-full bg-[#124B38] text-[#A8E870] text-[11px] font-extrabold inline-flex items-center gap-1 active:scale-95 transition shadow-xs"
+            >
+              <RotateCcw className="w-3 h-3" /> Dziś
+            </button>
+          )}
+        </div>
 
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => onChangeDate(addDaysISO(selectedDate, -1))}
+            onClick={() => changeDay(-1)}
             aria-label="Poprzedni dzień"
             className="w-7 h-7 rounded-full flex items-center justify-center text-[#2B352E] hover:bg-[#EAE6DC] active:scale-95"
           >
@@ -368,7 +532,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </span>
           <button
             type="button"
-            onClick={() => onChangeDate(addDaysISO(selectedDate, 1))}
+            onClick={() => changeDay(1)}
             aria-label="Następny dzień"
             className="w-7 h-7 rounded-full flex items-center justify-center text-[#2B352E] hover:bg-[#EAE6DC] active:scale-95"
           >
@@ -397,6 +561,29 @@ export const TodayView: React.FC<TodayViewProps> = ({
             Ustaw
           </button>
         </div>
+      )}
+
+      {/* One-click copy whole previous day when current day is empty */}
+      {dayEntries.length === 0 && yesterdayEntriesCount > 0 && (
+        <button
+          type="button"
+          onClick={onRepeatWholePreviousDay}
+          className="w-full py-2.5 px-4 rounded-[18px] bg-[#EEF7EA] hover:bg-[#E2F2DB] border border-[#CBE4C0] text-[#124B38] text-xs font-extrabold flex items-center justify-between gap-2 active:scale-[0.99] transition"
+        >
+          <span className="flex items-center gap-1.5">
+            <Copy className="w-3.5 h-3.5 shrink-0" />
+            Powtórz cały poprzedni dzień ({yesterdayEntriesCount}{' '}
+            {yesterdayEntriesCount === 1
+              ? 'posiłek'
+              : yesterdayEntriesCount < 5
+                ? 'posiłki'
+                : 'posiłków'}
+            )
+          </span>
+          <span className="text-[11px] px-2 py-0.5 rounded-lg bg-[#124B38] text-[#A8E870] shrink-0">
+            +1 klik
+          </span>
+        </button>
       )}
 
       {/* Meal cards (default slots always visible + extra entries) */}
@@ -503,16 +690,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
                               {entry.servings !== 1 && (
                                 <span className="text-[11px] text-[#175941] font-bold">
                                   ({formatPlNumber(entry.servings)}x)
-                                </span>
-                              )}
-                              {hasAiBreakdown && (
-                                <span className="px-1.5 py-0.5 rounded-md bg-[#E5F4D8] text-[#1A5632] text-[10px] font-extrabold inline-flex items-center gap-0.5">
-                                  <Sparkles className="w-2.5 h-2.5" />
-                                  {entry.aiSource === 'label'
-                                    ? 'AI etykieta'
-                                    : entry.aiSource === 'photo'
-                                      ? 'AI zdjęcie'
-                                      : 'AI opis'}
                                 </span>
                               )}
                             </div>
@@ -631,6 +808,31 @@ export const TodayView: React.FC<TodayViewProps> = ({
                               >
                                 <RefreshCw className="w-3.5 h-3.5 text-[#175941]" /> Zamień posiłek
                               </button>
+                              {selectedDate !== todayIso && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setMenuEntryId(null);
+                                    onCopyEntryToDate(entry, todayIso);
+                                  }}
+                                  className="w-full px-3.5 py-2 text-left text-xs font-bold text-[#1D2721] hover:bg-[#F6F4EE] flex items-center gap-2"
+                                >
+                                  <Copy className="w-3.5 h-3.5 text-[#175941]" /> Skopiuj na dziś
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMenuEntryId(null);
+                                  onCopyEntryToDate(entry, nextDayIso);
+                                }}
+                                className="w-full px-3.5 py-2 text-left text-xs font-bold text-[#1D2721] hover:bg-[#F6F4EE] flex items-center gap-2"
+                              >
+                                <Copy className="w-3.5 h-3.5 text-[#175941]" />{' '}
+                                {nextDayIso === tomorrowIso
+                                  ? 'Skopiuj na jutro'
+                                  : 'Skopiuj na kolejny dzień'}
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -742,6 +944,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
         >
           <Plus className="w-4 h-4 text-[#175941]" /> Dodaj posiłek lub przekąskę
         </button>
+      </div>
       </div>
     </div>
   );

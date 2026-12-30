@@ -7,7 +7,7 @@ import {
 } from '../types';
 import { DEFAULT_BODY_PROFILE } from '../utils/nutrition';
 
-export const CURRENT_DB_VERSION = 10;
+export const CURRENT_DB_VERSION = 11;
 
 export const DEFAULT_MEAL_SLOTS: MealSlotConfig[] = [
   { id: 'breakfast', name: 'Śniadanie', defaultTime: '09:00', codePrefix: 'S', enabled: true },
@@ -1949,6 +1949,7 @@ export function createInitialDatabase(): AppDatabase {
     customShoppingItems: [],
     shoppingTemplates: SEED_SHOPPING_TEMPLATES,
     fridgeItems: [],
+    pantryItems: [],
     dailyTargets: {}
   };
 }

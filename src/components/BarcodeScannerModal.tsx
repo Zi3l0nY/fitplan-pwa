@@ -25,6 +25,7 @@ import {
   lookupBarcodeOpenFoodFacts,
   normalizeBarcode
 } from '../utils/openFoodFacts';
+import { NumericInput } from './NumericInput';
 
 interface BarcodeScannerModalProps {
   date: string;
@@ -32,11 +33,12 @@ interface BarcodeScannerModalProps {
   mealSlots: MealSlotConfig[];
   products: Product[];
   isOnline: boolean;
-  /** When 'add_product_only', emphasizes saving to product catalog without logging a meal */
-  mode?: 'log_meal' | 'add_product_only';
+  /** 'log_meal' logs eaten meal, 'add_product_only' saves to catalog, 'add_to_fridge' adds scanned product to fridge */
+  mode?: 'log_meal' | 'add_product_only' | 'add_to_fridge';
   onClose: () => void;
   onSaveProduct: (product: Product) => void;
   onSaveMealAndOptionalProduct: (entry: PlannedMealEntry, newProduct?: Product) => void;
+  onAddProductToFridge?: (product: Product, grams: number, shouldSaveProduct: boolean) => void;
   onFallbackToAiLabel?: () => void;
   onFallbackToManualProduct?: (barcode: string) => void;
 }
@@ -53,6 +55,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   onClose,
   onSaveProduct,
   onSaveMealAndOptionalProduct,
+  onAddProductToFridge,
   onFallbackToAiLabel,
   onFallbackToManualProduct
 }) => {
@@ -132,7 +135,11 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         setMatchedLocalProduct(localMatch);
         setDraftProduct({ ...localMatch });
         setProductImageUrl(undefined);
-        setGrams(localMatch.defaultUnitGrams ?? localMatch.packGrams ?? 100);
+        setGrams(
+          mode === 'add_to_fridge'
+            ? localMatch.packGrams ?? localMatch.defaultUnitGrams ?? 100
+            : localMatch.defaultUnitGrams ?? localMatch.packGrams ?? 100
+        );
         setSaveToCatalog(false);
         setEditingMacros(false);
         return;
@@ -158,7 +165,11 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         setMatchedLocalProduct(null);
         setDraftProduct(built);
         setProductImageUrl(off.imageUrl);
-        setGrams(off.servingGrams ?? off.packGrams ?? 100);
+        setGrams(
+          mode === 'add_to_fridge'
+            ? off.packGrams ?? off.servingGrams ?? 100
+            : off.servingGrams ?? off.packGrams ?? 100
+        );
         setSaveToCatalog(true);
         setEditingMacros(off.incompleteMacros);
       } catch (err) {
@@ -169,7 +180,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         setIsLookingUp(false);
       }
     },
-    [isOnline, products, stopCamera]
+    [isOnline, mode, products, stopCamera]
   );
 
   // Start / stop live camera scanner
@@ -339,6 +350,23 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     onClose();
   };
 
+  const handleConfirmAddToFridge = (scanNext: boolean) => {
+    if (!draftProduct || !onAddProductToFridge) return;
+    const finalProduct: Product = {
+      ...draftProduct,
+      name: draftProduct.name.trim() || `Produkt ${draftProduct.barcode || ''}`.trim(),
+      updatedAt: Date.now()
+    };
+    const safeGrams = Math.max(10, Math.round(grams));
+    const shouldPersist = !matchedLocalProduct || editingMacros;
+    onAddProductToFridge(finalProduct, safeGrams, shouldPersist);
+    if (scanNext) {
+      handleResetScan();
+    } else {
+      onClose();
+    }
+  };
+
   const handleResetScan = () => {
     setDraftProduct(null);
     setMatchedLocalProduct(null);
@@ -387,9 +415,13 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           <div className="flex items-center gap-2">
             <ScanBarcode className="w-5 h-5 text-[#A8E870]" />
             <div>
-              <h2 className="text-[16px] font-extrabold leading-tight">Skaner kodu kreskowego</h2>
+              <h2 className="text-[16px] font-extrabold leading-tight">
+                {mode === 'add_to_fridge' ? 'Skanuj do lodówki' : 'Skaner kodu kreskowego'}
+              </h2>
               <p className="text-[11px] text-white/75">
-                Biedronka, Lidl i inne (Open Food Facts + Twoja baza offline)
+                {mode === 'add_to_fridge'
+                  ? 'Zeskanuj produkty z zakupów prosto do swojej lodówki'
+                  : 'Biedronka, Lidl i inne (Open Food Facts + Twoja baza offline)'}
               </p>
             </div>
           </div>
@@ -683,11 +715,11 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         Ile zjadłeś (g)?
                       </label>
                       <div className="flex items-center gap-1.5">
-                        <input
-                          type="number"
+                        <NumericInput
                           min={1}
                           value={grams}
-                          onChange={(e) => setGrams(Math.max(1, Math.round(Number(e.target.value) || 0)))}
+                          onChange={(next) => setGrams(next)}
+                          aria-label="Ile zjadłeś w gramach"
                           className="w-20 text-right text-sm font-extrabold text-[#16231B] bg-[#FAF9F5] border border-[#DCD6C8] rounded-xl px-2.5 py-1.5"
                         />
                         <span className="text-xs font-bold text-[#5C6660]">g</span>
@@ -786,6 +818,84 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                   <Check className="w-4 h-4 stroke-[2.8]" />
                   Zapisz produkt do bazy
                 </button>
+              )}
+
+              {mode === 'add_to_fridge' && (
+                <div className="space-y-3">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-extrabold text-[#16231B]">
+                        Ile wkładasz do lodówki (g)?
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <NumericInput
+                          min={10}
+                          value={grams}
+                          onChange={(next) => setGrams(next)}
+                          aria-label="Ile wkładasz do lodówki w gramach"
+                          className="w-20 text-right text-sm font-extrabold text-[#16231B] bg-[#FAF9F5] border border-[#DCD6C8] rounded-xl px-2.5 py-1.5"
+                        />
+                        <span className="text-xs font-bold text-[#5C6660]">g</span>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        ...(draftProduct.packGrams
+                          ? [
+                              {
+                                label: `1 opak. (${draftProduct.packGrams} g)`,
+                                grams: draftProduct.packGrams
+                              },
+                              {
+                                label: `2 opak. (${draftProduct.packGrams * 2} g)`,
+                                grams: draftProduct.packGrams * 2
+                              }
+                            ]
+                          : []),
+                        { label: '100 g', grams: 100 },
+                        { label: '250 g', grams: 250 },
+                        { label: '500 g', grams: 500 }
+                      ]
+                        .filter(
+                          (item, idx, arr) =>
+                            arr.findIndex((x) => x.grams === item.grams) === idx
+                        )
+                        .map((btn) => (
+                          <button
+                            key={btn.label}
+                            type="button"
+                            onClick={() => setGrams(btn.grams)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${
+                              grams === btn.grams
+                                ? 'bg-[#124B38] text-white'
+                                : 'bg-[#F2EFE8] text-[#3B463F]'
+                            }`}
+                          >
+                            {btn.label}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => handleConfirmAddToFridge(false)}
+                      className="w-full py-3 rounded-2xl bg-[#A8E870] text-[#103829] text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition"
+                    >
+                      <Check className="w-4 h-4 stroke-[2.8]" />
+                      Dodaj do lodówki ({Math.max(10, Math.round(grams))} g)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleConfirmAddToFridge(true)}
+                      className="w-full py-2.5 rounded-2xl bg-[#124B38] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
+                    >
+                      <ScanBarcode className="w-3.5 h-3.5 text-[#A8E870]" />
+                      Dodaj i skanuj kolejny produkt
+                    </button>
+                  </div>
+                </div>
               )}
 
               <button

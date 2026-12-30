@@ -21,6 +21,7 @@ import {
   analyzeMealWithGemini,
   sumAiBreakdown
 } from '../utils/recipeAssistant';
+import { NumericInput } from './NumericInput';
 
 interface AiMealLogModalProps {
   date: string;
@@ -645,11 +646,10 @@ export const AiMealLogModal: React.FC<AiMealLogModalProps> = ({
                           </div>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
-                          <input
-                            type="number"
+                          <NumericInput
                             min={1}
                             value={it.grams}
-                            onChange={(e) => handleChangeItemGrams(idx, e.target.value)}
+                            onChange={(next) => handleChangeItemGrams(idx, String(next))}
                             aria-label={`Gramatura ${it.name}`}
                             className="w-14 text-right text-xs font-bold bg-white border border-[#DCD6C8] rounded-lg px-1.5 py-1"
                           />

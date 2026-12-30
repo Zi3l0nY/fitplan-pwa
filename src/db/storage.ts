@@ -11,6 +11,7 @@ import {
   CustomShoppingItem,
   DailyTargetSnapshot,
   FridgeItem,
+  PantryItem,
   PlannedMealEntry,
   Product,
   Recipe,
@@ -349,6 +350,49 @@ function upgradeAndSyncSeedCatalog(db: AppDatabase): { db: AppDatabase; changed:
     changed = true;
   }
 
+  // v11 migration: unified pantry & shopping list (`pantryItems`) with 🟢 inStock / 🔴 to-buy status.
+  // Safely migrates existing fridge items (🟢) and custom shopping items (checked -> 🟢, unchecked -> 🔴)
+  // without touching meals, weights, recipes, or settings.
+  let nextPantryItems: PantryItem[] = Array.isArray(db.pantryItems) ? [...db.pantryItems] : [];
+  if ((db.version ?? 1) < 11 || !Array.isArray(db.pantryItems)) {
+    if (nextPantryItems.length === 0) {
+      const now = Date.now();
+      const prodMap = new Map(nextProducts.map((p) => [p.id, p]));
+      const seenNames = new Set<string>();
+
+      for (const f of nextFridgeItems) {
+        const prod = prodMap.get(f.productId);
+        if (!prod) continue;
+        const key = prod.name.trim().toLowerCase();
+        if (!key || seenNames.has(key)) continue;
+        seenNames.add(key);
+        nextPantryItems.push({
+          id: `pantry_${f.productId}`,
+          name: prod.name,
+          category: prod.category,
+          inStock: true,
+          productId: prod.id,
+          updatedAt: f.updatedAt ?? now
+        });
+      }
+
+      for (const c of db.customShoppingItems ?? []) {
+        const label = c.amountText ? `${c.name} (${c.amountText})` : c.name;
+        const key = c.name.trim().toLowerCase();
+        if (!key || seenNames.has(key)) continue;
+        seenNames.add(key);
+        nextPantryItems.push({
+          id: `pantry_shop_${c.id}`,
+          name: label.trim(),
+          category: c.category,
+          inStock: Boolean(c.checked),
+          updatedAt: c.updatedAt ?? now
+        });
+      }
+    }
+    changed = true;
+  }
+
   if ((db.version ?? 1) < CURRENT_DB_VERSION) {
     changed = true;
   }
@@ -365,6 +409,7 @@ function upgradeAndSyncSeedCatalog(db: AppDatabase): { db: AppDatabase; changed:
       weights: nextWeights,
       shoppingTemplates: nextShoppingTemplates,
       fridgeItems: nextFridgeItems,
+      pantryItems: nextPantryItems,
       dailyTargets: nextDailyTargets,
       deletedIds: nextDeletedIds,
       lastModifiedAt: nextLastModifiedAt ?? Date.now()
@@ -552,6 +597,20 @@ export function stampDatabaseMutation(prev: AppDatabase, next: AppDatabase): App
           nextDeletedIds
         );
 
+  const prevPantry = prev.pantryItems ?? [];
+  const nextPantryRaw = next.pantryItems ?? [];
+  const pantryItems =
+    prev.pantryItems === next.pantryItems
+      ? nextPantryRaw
+      : stampCollection(
+          prevPantry,
+          nextPantryRaw,
+          (p) => p.id,
+          'pantry',
+          now,
+          nextDeletedIds
+        );
+
   const settings =
     prev.settings === next.settings
       ? next.settings
@@ -611,6 +670,7 @@ export function stampDatabaseMutation(prev: AppDatabase, next: AppDatabase): App
     customShoppingItems,
     shoppingTemplates,
     fridgeItems,
+    pantryItems,
     dailyTargets: nextDailyTargets,
     deletedIds: nextDeletedIds,
     lastModifiedAt: now
@@ -744,6 +804,13 @@ export function mergeDatabasesForSync(
     'fridge',
     mergedDeleted
   );
+  const pantryRes = mergeCollectionByTimestamp<PantryItem>(
+    local.pantryItems ?? [],
+    remote.pantryItems ?? [],
+    (p) => p.id,
+    'pantry',
+    mergedDeleted
+  );
 
   const localSettingsTs = local.settings.updatedAt ?? 0;
   const remoteSettingsTs = remote.settings?.updatedAt ?? 0;
@@ -804,6 +871,7 @@ export function mergeDatabasesForSync(
     customShopRes.changedFromLocal ||
     templatesRes.changedFromLocal ||
     fridgeRes.changedFromLocal ||
+    pantryRes.changedFromLocal ||
     settingsChangedLocal ||
     dailyTargetsChangedLocal ||
     remoteMod > localMod;
@@ -817,6 +885,7 @@ export function mergeDatabasesForSync(
     customShopRes.changedFromRemote ||
     templatesRes.changedFromRemote ||
     fridgeRes.changedFromRemote ||
+    pantryRes.changedFromRemote ||
     settingsChangedRemote ||
     dailyTargetsChangedRemote ||
     localMod > remoteMod;
@@ -832,6 +901,7 @@ export function mergeDatabasesForSync(
     customShoppingItems: customShopRes.items,
     shoppingTemplates: templatesRes.items,
     fridgeItems: fridgeRes.items,
+    pantryItems: pantryRes.items,
     dailyTargets: mergedDailyTargets,
     deletedIds: mergedDeleted,
     lastModifiedAt: Math.max(localMod, remoteMod, Date.now())

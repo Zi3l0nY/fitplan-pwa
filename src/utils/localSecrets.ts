@@ -17,14 +17,16 @@ export interface LocalIntegrationConfig {
   lastSyncedAt?: number;
   /** Google AI Studio (Gemini) API key. Stored ONLY locally on this device. */
   geminiApiKey: string;
-  /** Gemini model name (default: gemini-2.5-flash). */
+  /** Gemini model name (default: gemini-pro-latest). */
   geminiModel: string;
+  /** One-time migration flag so existing users auto-upgrade default Flash -> Pro without overriding future manual picks. */
+  geminiModelMigratedToPro?: boolean;
 }
 
 const SECRETS_KEY = 'fitplan_local_integrations_v1';
 const AI_QUEUE_KEY = 'fitplan_ai_offline_queue_v1';
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest';
+export const DEFAULT_GEMINI_MODEL = 'gemini-pro-latest';
 
 export const DEFAULT_LOCAL_CONFIG: LocalIntegrationConfig = {
   githubToken: '',
@@ -32,7 +34,8 @@ export const DEFAULT_LOCAL_CONFIG: LocalIntegrationConfig = {
   autoSyncEnabled: true,
   lastSyncedAt: undefined,
   geminiApiKey: '',
-  geminiModel: DEFAULT_GEMINI_MODEL
+  geminiModel: DEFAULT_GEMINI_MODEL,
+  geminiModelMigratedToPro: true
 };
 
 export function loadLocalConfig(): LocalIntegrationConfig {
@@ -41,17 +44,26 @@ export function loadLocalConfig(): LocalIntegrationConfig {
     if (!raw) return { ...DEFAULT_LOCAL_CONFIG };
     const parsed = JSON.parse(raw) as Partial<LocalIntegrationConfig>;
     const rawModel = parsed.geminiModel?.trim() || DEFAULT_GEMINI_MODEL;
-    const upgradedModel =
-      rawModel === 'gemini-2.5-flash' || rawModel === 'gemini-2.0-flash'
-        ? DEFAULT_GEMINI_MODEL
-        : rawModel === 'gemini-2.5-pro'
-          ? 'gemini-pro-latest'
-          : rawModel;
-    return {
+    let upgradedModel =
+      rawModel === 'gemini-2.0-flash'
+        ? 'gemini-flash-latest'
+        : rawModel;
+    const needsProMigration =
+      !parsed.geminiModelMigratedToPro &&
+      (upgradedModel === 'gemini-flash-latest' || upgradedModel === 'gemini-2.5-flash');
+    if (needsProMigration) {
+      upgradedModel = DEFAULT_GEMINI_MODEL;
+    }
+    const result: LocalIntegrationConfig = {
       ...DEFAULT_LOCAL_CONFIG,
       ...parsed,
-      geminiModel: upgradedModel
+      geminiModel: upgradedModel,
+      geminiModelMigratedToPro: true
     };
+    if (needsProMigration) {
+      saveLocalConfig(result);
+    }
+    return result;
   } catch {
     return { ...DEFAULT_LOCAL_CONFIG };
   }
